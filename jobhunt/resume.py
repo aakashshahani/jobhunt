@@ -42,6 +42,8 @@ class ResumeSpec:
     experience: dict[str, list[str]] = field(default_factory=dict)  # section id -> bullet ids
     projects: list[ProjectPick] = field(default_factory=list)
     rewrites: dict[str, str] = field(default_factory=dict)  # bullet id -> plain-text rewording
+    # bullet id -> other library bullets a merged rewording also draws facts from
+    merged_from: dict[str, list[str]] = field(default_factory=dict)
     font_size: str = "11pt"
 
 
@@ -68,7 +70,9 @@ def skeleton(master_text: str) -> str:
 # ---------------------------------------------------------------- text -> tex
 _ESC = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#",
         "_": r"\_", "{": r"\{", "}": r"\}", "~": r"$\sim$", "^": r"\^{}"}
-_BOLD_NUM = re.compile(r"(?<![\w.])([+-]?\d[\d,]*(?:\.\d+)?(?:\s?%|x\b|\+)?)")
+# a number with its unit ("650M", "28x", "91%", "15,000+"), but not a version inside a
+# name ("GPT-4.1", "ESM-2", "T4") and not a number glued to letters on its left
+_BOLD_NUM = re.compile(r"(?<![\w.])(?<![A-Za-z]-)([+-]?\d[\d,]*(?:\.\d+)?(?:\s?%|[xkKMB]\b|\+)?)(?![A-Za-z]{2})")
 
 
 def plain_to_tex(text: str) -> str:
@@ -99,7 +103,13 @@ def _bullet_tex(lib: Library, bid: str, spec: ResumeSpec, problems: list[str]) -
     if b.retired:
         problems.append(f"{bid} is retired and may not be used")
     if bid in spec.rewrites:
-        verdict = guard.check_rewrite(spec.rewrites[bid], [b])
+        extra = []
+        for other in spec.merged_from.get(bid, []):
+            try:
+                extra.append(lib.get(other))
+            except KeyError as e:
+                problems.append(f"{bid}: {e}")
+        verdict = guard.check_rewrite(spec.rewrites[bid], [b, *extra])
         problems.extend(f"{bid}: {p}" for p in verdict.problems)
         return plain_to_tex(spec.rewrites[bid])
     return b.tex
@@ -243,7 +253,9 @@ def build(lib: Library, master_text: str, spec: ResumeSpec, out_dir: str | Path,
         r = subprocess.run([exe, "-interaction=nonstopmode", tex_path.name], cwd=out,
                            capture_output=True, timeout=180)
         log = r.stdout.decode("utf-8", "replace")
-    m = re.search(r"Output written on .*?\((\d+) pages?", log)
+    # TeX wraps its console output at 79 columns, so a long file name pushes "(1 page"
+    # onto the next line: match across the line break
+    m = re.search(r"Output written on .*?\((\d+)\s+pages?", log, re.S)
     if not m:
         err = re.findall(r"(?m)^! .*$", log)
         res.problems.append("LaTeX failed: " + (err[0] if err else "no PDF written"))

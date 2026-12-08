@@ -41,11 +41,24 @@ class Verdict:
         return self.ok
 
 
+def _decimals(n: str) -> int:
+    return len(n.split(".")[1]) if "." in n else 0
+
+
+def supported(n: str, allowed: set[str]) -> bool:
+    """A number is supported if a source states it, or states a more precise number that
+    rounds to it: 0.788 supports 0.79, but nothing supports 0.80 or 20000 from 15000."""
+    if n in allowed:
+        return True
+    places = _decimals(n)
+    return any(_decimals(s) > places and round(float(s), places) == float(n) for s in allowed)
+
+
 def check_numbers(rewrite: str, sources: list[Bullet]) -> list[str]:
     allowed: set[str] = set()
     for b in sources:
         allowed |= b.numbers
-    extra = sorted(numbers_in(rewrite) - allowed, key=lambda n: (len(n), n))
+    extra = sorted((n for n in numbers_in(rewrite) if not supported(n, allowed)), key=lambda n: (len(n), n))
     return [f"number {n} is not in the source bullet(s) {', '.join(b.id for b in sources)}"
             for n in extra]
 

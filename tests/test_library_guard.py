@@ -102,3 +102,8 @@ def test_real_library_parses_cleanly():
     # the bullets the fact checker retired stay retired
     assert real.get("premium.reliability-data-quality").retired
     assert real.get("usf.deployment-serving").retired
+
+
+@pytest.mark.parametrize("n,ok", [("0.79", True), ("0.8", True), ("0.80", False), ("0.788", True), ("0.78", False), ("20000", False)])
+def test_rounded_numbers_need_a_more_precise_source(n, ok):
+    assert guard.supported(n, {"0.788", "15000"}) is ok

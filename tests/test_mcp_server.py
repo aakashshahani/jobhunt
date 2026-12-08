@@ -117,3 +117,13 @@ def test_search_matches_whole_words(server):
     # "ai" must not match "maintain" or "detail"; it should match "AI Engineer"
     hits = result(call(server, "search_jobs", {"query": "ai"}))
     assert [j["company"] for j in hits] == ["Alpha Labs"]
+
+
+def test_refresh_reports_a_structured_summary(server, monkeypatch):
+    from jobhunt import pipeline
+    monkeypatch.setattr(pipeline, "run", lambda root: {
+        "raw": 120, "kept": 9, "new": 4, "drops": {"stale": 100, "level": 11},
+        "dropped_jd_redflags": 3, "failed_sources": ["jobsdb (bot challenge)"], "csv": "x"})
+    s = result(call(server, "refresh_jobs"))
+    assert (s["raw"], s["kept"], s["new"], s["dropped_jd_redflags"]) == (120, 9, 4, 3)
+    assert s["failed_sources"] == ["jobsdb (bot challenge)"]

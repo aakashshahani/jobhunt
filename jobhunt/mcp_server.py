@@ -282,15 +282,32 @@ def tracker() -> Tracker:
                    response_rate_pct=s["response_rate_pct"], follow_ups_due=due)
 
 
+class RefreshSummary(BaseModel):
+    raw: int = Field(description="postings pulled from every source, after de-duplication")
+    kept: int = Field(description="postings that passed the filters and the red-flag scan")
+    new: int = Field(description="kept postings not seen before")
+    drops: dict[str, int] = Field(description="why the rest were filtered out")
+    dropped_jd_redflags: int
+    failed_sources: list[str]
+    seconds: float
+
+
 @server.tool()
-async def refresh_jobs(ctx: Context) -> dict:
+async def refresh_jobs(ctx: Context) -> RefreshSummary:
     """Run the sourcing pipeline now (all configured sources, filters, red-flag scan).
-    Takes a few minutes; it reports progress. Returns the run summary."""
+    Takes one to a few minutes and reports progress. The audit of what was dropped and
+    why is in the jobhunt://filtered resource afterwards."""
+    import time
+
     from . import pipeline
+    t = time.monotonic()
     await ctx.report_progress(0, 1, "sourcing jobs from every configured board")
-    summary = await anyio.to_thread.run_sync(lambda: pipeline.run(ROOT))
-    await ctx.report_progress(1, 1, f"{summary.get('new', 0)} new jobs")
-    return {k: v for k, v in summary.items() if isinstance(v, (int, str, bool, list, dict))}
+    s = await anyio.to_thread.run_sync(lambda: pipeline.run(ROOT))
+    await ctx.report_progress(1, 1, f"{s.get('new', 0)} new jobs")
+    return RefreshSummary(raw=s.get("raw", 0), kept=s.get("kept", 0), new=s.get("new", 0),
+                          drops=s.get("drops", {}), dropped_jd_redflags=s.get("dropped_jd_redflags", 0),
+                          failed_sources=s.get("failed_sources", []),
+                          seconds=round(time.monotonic() - t, 1))
 
 
 # ------------------------------------------------------------------ resume
@@ -318,18 +335,21 @@ def check_bullet(rewrite: str, source_ids: list[str]) -> Verdict:
 
 @server.tool()
 def build_resume(experience: dict[str, list[str]], projects: list[Picked], region: Region = "us",
-                 rewrites: dict[str, str] | None = None, job_key: str | None = None,
+                 rewrites: dict[str, str] | None = None, merged_from: dict[str, list[str]] | None = None,
+                 job_key: str | None = None,
                  font_size: Literal["11pt", "10.5pt", "10pt"] = "11pt") -> Built:
     """Compile a one-page resume PDF from bullet ids.
     experience: {"cssai": [...ids], "premium": [...], "usf": [...]} (2-3 bullets each).
     projects: 2 projects with 2 bullets each, most relevant first.
     rewrites: optional {bullet_id: plain-text wording} tailored to the job; checked like check_bullet.
+    merged_from: when a rewording combines facts from several bullets, {bullet_id: [other ids]};
+    the other bullets' numbers then count as sources too (they do not get their own line).
     If the result is not exactly 1 page, it is rejected: drop or shorten a bullet, or use 10.5pt.
     With job_key, the PDF is saved under output/<company>_<id>/ and the job becomes 'resume_ready'."""
     lib = _library()
     spec = ResumeSpec(region=region, experience=experience,
                       projects=[ProjectPick(p.id, p.bullets) for p in projects],
-                      rewrites=rewrites or {}, font_size=font_size)
+                      rewrites=rewrites or {}, merged_from=merged_from or {}, font_size=font_size)
     name, out = "Aakash_Shahani_Resume", ROOT / "output" / "resumes"
     store = None
     if job_key:

@@ -71,3 +71,26 @@ def test_build_compiles_to_one_page(lib, master_text, tmp_path):
     assert res.pages == 1
     assert (tmp_path / "t.pdf").exists()
     assert not list(tmp_path.glob("t.aux"))
+
+
+def test_merged_rewrites_may_use_every_source(lib, master_text):
+    text = "Benchmarked 3 LLMs against 6 baselines across 2 tasks, reaching 0.79 macro-F1"
+    alone = ResumeSpec(**GOOD, rewrites={"cssai.industry-llm-eval-pipeline": text})
+    merged = ResumeSpec(**GOOD, rewrites={"cssai.industry-llm-eval-pipeline": text},
+                        merged_from={"cssai.industry-llm-eval-pipeline": ["cssai.industry-model-result-rigor"]})
+    assert any("0.79" in p for p in assemble(lib, master_text, alone)[1])
+    assert not assemble(lib, master_text, merged)[1]
+
+
+@pytest.mark.skipif(pdflatex_path() is None, reason="needs pdflatex")
+def test_long_file_names_still_report_pages(lib, master_text, tmp_path):
+    # TeX wraps "Output written on <name>.pdf (1 page" across lines for long names
+    name = "Aakash_Shahani_EdvanceInternationalHoldingsLimited_Resume"
+    res = build(lib, master_text, ResumeSpec(**GOOD), tmp_path, name=name)
+    assert res.ok and res.pages == 1, res.problems
+
+
+def test_versions_in_names_are_not_bolded():
+    out = plain_to_tex("took GPT-4.1 to 0.79 with a 650M-parameter ESM-2 on a T4")
+    assert "GPT-4.1" in out and "ESM-2" in out and "T4" in out
+    assert r"\textbf{0.79}" in out and r"\textbf{650M}" in out

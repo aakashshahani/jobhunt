@@ -23,6 +23,21 @@ fit scores, notes, statuses, and a compiled one-page resume per job.
                                     LaTeX template ─────────┘ ──► one-page PDF
 ```
 
+
+## A real run (Dec 7, 2026, Hong Kong)
+
+- `refresh_jobs` pulled **4,770** postings from 3 job sites and 28 company boards in **91 seconds**.
+  Filters kept 97; the red-flag scan then dropped 43 of those, each with the sentence that
+  triggered it, and **54** new jobs reached the queue.
+- Claude read the AI roles. `scan_job` dropped three that looked like good fits on the title:
+  one quoted *"working proficiency in Cantonese and Mandarin are required"*, one *"3+ years of
+  hands-on experience building AI Agent systems"*, one *"5-10+ years"*.
+- It scored six with `record_fit`, shortlisted an AI Developer role (Python/FastAPI, Next.js,
+  LLM apps, RAG, agents, evals: 92/100) and an AI-agents role at a trading firm (74/100).
+- `build_resume` for the AI Developer role came back at **2 pages** and was rejected. Claude
+  shortened two bullets and rebuilt: one page, every number traceable to the library, the
+  job moved to `resume_ready` with the PDF path in its notes.
+
 ## What Claude can do through it
 
 | Tool | What it does |
@@ -102,7 +117,7 @@ sync) switch on when their key is in `.env`; everything else runs with no keys a
 ## Tests
 
 ```bash
-pytest -q      # 58 tests
+pytest -q      # 70 tests
 ruff check .
 ```
 
