@@ -27,3 +27,4 @@ dist/
 *.aux
 *.log
 *.out
+docs/INTERVIEW_GUIDE.md

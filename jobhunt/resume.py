@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import guard
-from .library import Bullet, Library
+from .library import Bullet, Library, tex_to_text
 
 SKELETON_START = r"\documentclass"
 SKELETON_END = r"\end{document}"
@@ -210,7 +210,8 @@ def assemble(lib: Library, master_text: str, spec: ResumeSpec) -> tuple[str, lis
 
     # the finished page must pass the same wording rules as a rewrite
     body = tex[tex.find("\\begin{document}"):]
-    for p in guard.check_phrases(re.sub(r"(?m)%.*$", "", body)):
+    # check the words a reader sees, not the LaTeX: "replacing a \textbf{5}-person" must match too
+    for p in guard.check_phrases(tex_to_text(re.sub(r"(?m)(?<!\\)%.*$", "", body))):
         problems.append("final page: " + p)
     if "BULLET_" in body:
         problems.append("unfilled placeholder left in the page")

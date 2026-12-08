@@ -13,7 +13,7 @@ BELLINI COLLEGE OF AI, CYBERSECURITY & COMPUTING, USF (work done in a named lab;
 * Lifted model agreement from AC1 \textbf{0.778} to \textbf{0.908} and curbed over-firing from \textbf{293} predictions toward the \textbf{121} true positives through systematic prompt iteration and data-quality checks; benchmarked a supervised ladder (LogReg, SVM, XGBoost, DistilBERT) proving a significant \textbf{+0.16} macro-F1 gain.
 PREMIUM TOYS (Hong Kong) | Software Engineering Intern | Remote -- Tampa, FL | May 2025 - Aug 2025
 [Automation / Impact -- flagship]
-* Built an unattended Python service that auto-posted \textbf{$\sim$15{,}000+} multi-currency (HKD/RMB, daily-refreshed FX) transactions per month into Tally via its XML interface, replacing a \textbf{5}-person finance team's manual bookkeeping and still running in production after the internship.
+* Built an unattended Python service that auto-posted \textbf{$\sim$15{,}000+} multi-currency (HKD/RMB, daily-refreshed FX) transactions per month into Tally via its XML interface, eliminating manual bookkeeping for a \textbf{5}-person finance team and still running in production after the internship.
 [Cross-Team / Data Integration]
 * Engineered a product-catalog sync across \textbf{3{,}000+} SKUs spanning seasonal expo and China import/export lines, keeping merchandising and Tally accounting on a single source of truth and eliminating recurring reconciliation mismatches.
 [Reliability / Data Quality -- DO NOT USE: retired after a fact check; the test-suite claim is not supported]

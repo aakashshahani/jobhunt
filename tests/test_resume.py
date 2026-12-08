@@ -127,3 +127,15 @@ def test_merges_stay_within_one_section(lib, master_text):
                       merged_from={"premium.automation-impact": ["scholarlens.technical-depth"]})
     _, problems = assemble(lib, master_text, spec)
     assert any("another section" in p for p in problems)
+
+
+def test_banned_wording_is_caught_through_latex_markup(master_text):
+    # a library bullet written in LaTeX: "replacing a \textbf{5}-person" must still match
+    from jobhunt.library import Library, parse
+    bad = master_text.replace(r"eliminating manual bookkeeping for a \textbf{5}-person finance team",
+                              r"replacing a \textbf{5}-person finance team")
+    assert bad != master_text
+    lib2 = Library(*parse(bad))
+    spec = ResumeSpec(**{**GOOD, "experience": {**GOOD["experience"], "premium": ["premium.automation-impact"]}})
+    _, problems = assemble(lib2, bad, spec)
+    assert any("replacing N people" in p for p in problems)

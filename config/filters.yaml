@@ -2,7 +2,7 @@
 # The US / H-1B profile is archived in config/us/filters.yaml.
 
 region: hk
-check_h1b: false            # HK profile -> no sponsorship step
+check_h1b: false            # no visa needed for this region -> no sponsorship step
 
 # Only keep postings listed within this many days. HK volume is lower than the
 # US (JobsDB ICT ~70 new/day), so a 3-day window loses nothing on a daily run.
