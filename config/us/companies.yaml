@@ -1,0 +1,136 @@
+# Company sources. The pipeline pulls each ATS board's public JSON API.
+# Tokens are best-effort seeds; invalid/404 tokens are skipped and logged,
+# so it is safe to over-list. `scripts/discover_boards.py` (todo) will grow this.
+#
+# HOW TO FIND A TOKEN: open a company's careers page. If the URL/embed points to
+#   boards.greenhouse.io/<token>    -> greenhouse
+#   jobs.lever.co/<token>           -> lever
+#   jobs.ashbyhq.com/<token>        -> ashby
+
+greenhouse:
+  - stripe
+  - databricks
+  - coinbase
+  - dropbox
+  - robinhood
+  - airbnb
+  # doordash  -> left Greenhouse (board returns 0 jobs, Sep 2026); needs Apify
+  - instacart
+  - gitlab
+  - reddit
+  - discord
+  - samsara
+  - affirm
+  - datadog
+  - cloudflare
+  - anthropic
+  - benchling
+  - gusto
+  - rippling
+  - flexport
+  # top-200 H-1B tech sponsors with public boards (verified 2026-09-24)
+  - pinterest
+  - roblox
+  - mongodb
+  - sofi
+  - coupang      # mostly Korea; US-location filter handles it
+
+lever:
+  - palantir
+  - voleon
+  - attentive
+  - ripple
+
+ashby:
+  - ramp
+  - openai
+  - linear
+  - vercel
+  - replit
+  - perplexityai
+  - anysphere
+  - clay
+  - baseten
+  - modal
+  - togethercomputer
+  - hebbia
+  - snowflake     # top-200 H-1B tech sponsor
+
+# Your must-have companies (display names). We'll map these to boards / verify
+# sponsorship. ADD YOURS HERE.
+must_have: []
+
+# Company career sites for the top-300 H-1B tech sponsors (config/target_companies.yaml,
+# rebuilt by scripts/build_targets.py) via fantastic.jobs on Apify. Needs APIFY_TOKEN.
+# Billed per job returned ($12/1k on Apify free/Starter, $6 Silver, $4 Gold), so the
+# filters below run server-side to keep volume (and cost) down.
+careersites:
+  enabled: true
+  actor: "fantastic-jobs/career-site-job-listing-api"
+  time_range: "24h"            # daily run -> last 24h of newly indexed jobs
+  max_jobs_per_run: 500        # hard cost cap per run (~$6 worst case on free tier)
+  experience_levels: ["0-2"]   # AI-tagged years of experience; [] = no level filter
+  employment_types: ["FULL_TIME"]
+  locations: ["United States"]
+  # consulting / IT-services firms: "large" = Big 4, Accenture, TCS, Infosys, Cognizant etc.
+  # (real new-grad programs, reliable sponsors); "all" = also small staffing shops
+  # (bench / fee / fake-posting risk); "none" = product companies only.
+  include_staffing: "large"
+
+# Apify sources (LinkedIn / Indeed / Google Jobs). Activated when APIFY_TOKEN is set.
+apify:
+  linkedin:
+    enabled: false             # paid; JobSpy already covers LinkedIn for free
+    # Marketplace actor id (override with the one you pick on apify.com).
+    actor: "bebity/linkedin-jobs-scraper"
+    queries:
+      - "software engineer new grad"
+      - "machine learning engineer"
+      - "data engineer"
+      - "software engineer"
+    location: "United States"
+    rows_per_query: 100
+  indeed:
+    enabled: false
+    actor: "misceres/indeed-scraper"
+    queries:
+      - "software engineer new grad"
+    location: "United States"
+    rows_per_query: 100
+
+# JobSpy: FREE scraping of Indeed + Google Jobs (no Apify). Has its own <=hours_old
+# freshness filter. LinkedIn/ZipRecruiter are flaky when free -> left off.
+jobspy:
+  enabled: true
+  sites:
+    - indeed
+    - google
+    - linkedin      # works from a home IP at modest volume; rate-limits at scale
+    # - glassdoor
+    # - zip_recruiter
+  queries:
+    - "software engineer new grad"
+    - "new grad software engineer"
+    - "entry level software engineer"
+    - "machine learning engineer new grad"
+    - "data engineer new grad"
+  location: "United States"
+  hours_old: 48
+  results_per_query: 50
+  country_indeed: "USA"
+  # fetch full JD text so the red-flag scan (sponsorship/citizen/5+yrs) works on
+  # JobSpy jobs. Indeed is free; LinkedIn adds a fetch per job (slower). Set false
+  # if daily runs get too slow / LinkedIn rate-limits.
+  linkedin_fetch_description: true
+
+# Big-tech direct APIs (companies NOT on Greenhouse/Lever/Ashby).
+amazon:
+  enabled: true
+  queries:
+    - "software engineer"
+    - "software development engineer"
+    - "data engineer"
+    - "machine learning"
+  location: "USA"
+  result_limit: 100
+  pages: 2

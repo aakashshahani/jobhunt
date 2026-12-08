@@ -1,0 +1,190 @@
+"""Scan the full JD text for red flags that company-level sponsorship data misses:
+a posting at a sponsoring company can still say "no visa sponsorship" or require
+citizenship / clearance. Runs on the (small) filtered set, fetching each JD once.
+
+Hard-drop flags: no_sponsorship, citizen_only, clearance. Others just annotate.
+"""
+from __future__ import annotations
+
+import logging
+import re
+from concurrent.futures import ThreadPoolExecutor
+
+from .models import Job
+from .tailor import fetch_jd_text
+
+log = logging.getLogger("jobhunt.jdscan")
+
+# negative sponsorship phrasing (do NOT match positive "we sponsor H-1B")
+NO_SPONSOR = [
+    "not sponsor", "no sponsorship", "without sponsorship", "unable to sponsor",
+    "not able to sponsor", "does not sponsor", "do not sponsor", "cannot sponsor",
+    "will not sponsor", "not provide sponsorship", "not offer sponsorship",
+    "no visa sponsorship", "not provide visa", "not require sponsorship now or in the future",
+    "without the need for sponsorship", "not require visa sponsorship",
+    "authorized to work in the united states without", "authorization without sponsorship",
+    "not eligible for sponsorship", "not eligible for visa sponsorship",
+    "sponsorship is not available", "sponsorship will not be provided",
+    "not available for sponsorship", "unable to provide sponsorship",
+    "unable to provide visa", "no immigration sponsorship", "not offer visa",
+    "not offering sponsorship", "not sponsoring", "cannot provide sponsorship", "not offering visa", "does not provide sponsorship",
+    "sponsorship is not offered", "without current or future sponsorship",
+    "without requiring sponsorship", "without the need for visa",
+]
+CITIZEN_ONLY = [
+    "must be a u.s. citizen", "must be a us citizen", "u.s. citizenship is required",
+    "us citizenship is required", "citizenship is required", "u.s. citizens only",
+    "us citizens only", "must be a citizen",
+    "u.s. citizen or permanent resident", "us citizen or permanent resident",
+    "u.s. citizen or green card", "us citizen or green card",
+    "citizens or permanent residents", "citizens and permanent residents only",
+    "must be a u.s. person", "must be a us person", "qualify as a u.s. person",
+    "itar",
+]
+CLEARANCE = [
+    "security clearance", "ts/sci", "top secret", "secret clearance",
+    "active clearance", "polygraph", "ability to obtain a clearance",
+]
+# clearly-senior experience a new grad won't clear (5+ yrs), but ONLY in a real
+# requirement context -> avoid false-firing on "founded 5 years ago" etc.
+SENIOR_YOE = re.compile(
+    r"(\d{1,2})\s*\+\s*years?"                                       # "5+ years"
+    # "5 years of (professional|relevant) experience" / "5 years' experience" —
+    # at most 3 words between, and never "5 years ago ..."
+    r"|\b(\d{1,2})\s*years?(?!\s+ago)(?:['’]|\s+of)?\s+(?:[\w/+-]+\s+){0,3}?experience"
+    r"|(?:minimum|at least|min\.?)\s*(?:of\s*)?(\d{1,2})\s*years?",  # "minimum 5 years"
+    re.IGNORECASE)
+
+
+# --- Chinese-language requirement (HK) ------------------------------------
+# a language mention is a REQUIREMENT when its sentence carries a requirement
+# word and the clause around the mention carries no "nice-to-have" word.
+_LANG = re.compile(
+    r"cantonese|mandarin|putonghua|trilingual|bilingual\s*\(?\s*(?:english|chinese)"
+    r"|english\s*(?:and|&|/|,)\s*(?:written\s+|spoken\s+)?chinese"
+    r"|chinese\s*(?:\(|and\s+english|&\s*english|/\s*english|language|speak|writ|literacy|proficien)"
+    r"|(?:written|spoken|fluent|fluency in|command of)\s+(?:and\s+(?:written|spoken)\s+)?chinese"
+    r"|chinese\s+(?:reading|read|typing|input|writing|literacy)",
+    re.IGNORECASE)
+_SOFT = re.compile(
+    r"advantage|\bplus\b|prefer|desirable|bonus|nice[- ]to[- ]have|\basset\b|beneficial"
+    r"|not required|not a must|not necessary|optional|helpful|welcome|added value|merit",
+    re.IGNORECASE)
+_HARD = re.compile(
+    r"requir|\bmust\b|essential|mandatory|fluen|proficien|command|native|excellent|\bgood\b"
+    r"|\bstrong\b|ability to (?:speak|read|write|communicate)|written and spoken"
+    r"|spoken and written|spoken\s*(?:&|/)\s*written|written\s*(?:&|/)\s*spoken"
+    r"|professional level|business level|bilingual|trilingual|\bable to\b",
+    re.IGNORECASE)
+_SENT = re.compile(r"(?<=[.!?;])\s+|\n+|\s*[•·▪●◦■]\s*|\s\*\s|\s-\s(?=[A-Z])|\s{3,}(?=[A-Z])")
+
+
+def language_required(text: str) -> list[str]:
+    hits = []
+    # LinkedIn/Indeed markdown escapes ("\&", "\-") and bold markers
+    text = re.sub(r"\\([&\-+.()])", r"\1", text or "").replace("**", "")
+    for sent in _SENT.split(text):
+        if not _HARD.search(sent):
+            continue
+        # an English alternative ("English, Mandarin, or Cantonese", "English or Chinese")
+        if re.search(r"english\b[^.;]{0,40}?\bor\b|\bor\b[^.;]{0,15}?english", sent, re.IGNORECASE):
+            continue
+        for m in _LANG.finditer(sent):
+            # the clause containing the mention: up to the next comma / " but "
+            tail = re.split(r",|\bbut\b|\bwhile\b|\bwhereas\b", sent[m.start():], maxsplit=1)[0]
+            head = sent[max(0, m.start() - 25):m.start()]
+            if _SOFT.search(tail) or _SOFT.search(head):
+                continue
+            hits.append('"…' + re.sub(r"\s+", " ", sent.strip())[:140] + '…"')
+            break
+    return hits[:1]
+
+
+def _hits(text: str, phrases: list[str]) -> list[str]:
+    # word-bounded so "itar" doesn't fire on "guitar"
+    return [p for p in phrases
+            if re.search(r"(?<![a-z])" + re.escape(p) + r"(?![a-z])", text)]
+
+
+# "a 25+ year track record", "with over 20 years of experience in the industry",
+# "founded 10 years ago" describe the COMPANY, not what the role requires.
+_COMPANY_CTX = re.compile(
+    r"track record|history|heritage|legacy|founded|establish|since\b|our\b|we have|we've|"
+    r"company|firm|group|with over|over the (?:past|last)|in the industry|in business|serving|trusted",
+    re.IGNORECASE)
+
+
+def _is_requirement(text: str, m, max_years: int) -> bool:
+    n = int(next(g for g in m.groups() if g))
+    if n <= max_years or n > 15:   # >15 yrs is company history, never a junior-role ask
+        return False
+    window = text[max(0, m.start() - 45):m.end() + 35]
+    if _COMPANY_CTX.search(window) and not re.search(
+            r"requir|minimum|at least|must|you have|you will have|candidate", window, re.IGNORECASE):
+        return False
+    if re.match(r"(?:minimum|at least|min\.?)", m.group(0), re.IGNORECASE):
+        return True  # "minimum 6 years in software development"
+    # "5+ years" with no experience word nearby (e.g. "5+ year roadmap") -> not a requirement
+    return bool(re.search(r"experience|exp\b|work(?:ing)?\b|hands-on|professional|industry|in (?:a|an|the)\b",
+                          text[m.start():m.end() + 60], re.IGNORECASE))
+
+
+US_CHECKS = ("no_sponsorship", "citizen_only", "clearance", "too_senior")
+
+
+def scan_text(text: str, checks=US_CHECKS, max_years: int = 4) -> dict:
+    """checks: which red flags drop a job. max_years: the most years of required
+    experience still OK for you (US new-grad: 4 -> drop at 5+; HK: 2 -> drop at 3+)."""
+    raw = text or ""
+    t = re.sub(r"\s+", " ", raw.lower())
+    # a range counts at its LOWER bound: "2-5 years" / "2 to 5 years" -> "2 years"
+    # (Indeed escapes the dash as "2\-5")
+    text = re.sub(r"\b(\d{1,2})\s*(?:\\?[-–—]|to)\s*\d{1,2}(\s*\+?\s*years?)", r"\1\2",
+                  (text or "").replace("\\-", "-"))
+    m = next((x for x in SENIOR_YOE.finditer(text) if _is_requirement(text, x, max_years)), None)
+    # quote the matched text (with a little context) so the audit is checkable
+    too_senior = []
+    if m:
+        a, b = max(0, m.start() - 40), min(len(text), m.end() + 30)
+        too_senior = ['"…' + re.sub(r"\s+", " ", text[a:b]).strip() + '…"']
+    flags = {
+        "no_sponsorship": _hits(t, NO_SPONSOR) if "no_sponsorship" in checks else [],
+        "citizen_only": _hits(t, CITIZEN_ONLY) if "citizen_only" in checks else [],
+        "clearance": _hits(t, CLEARANCE) if "clearance" in checks else [],
+        "language_required": language_required(raw) if "language_required" in checks else [],
+        "too_senior": too_senior if "too_senior" in checks else [],
+    }
+    drop = any(flags.values())
+    reason = next((k for k, v in flags.items() if v), "")
+    return {"drop": drop, "reason": reason,
+            "flags": {k: v for k, v in flags.items() if v}}
+
+
+def _jd(j: Job) -> str:
+    # sources that ship the JD (Amazon, JobSpy, Lever, Ashby) -> use it; only
+    # Greenhouse needs a per-job fetch. Store it on the job so it's persisted
+    # and tailoring / keyword-gap reuse it without refetching.
+    if len(j.description or "") <= 60:
+        j.description = fetch_jd_text(j)
+    return j.description
+
+
+def enrich(jobs: list[Job], enabled: bool = True, workers: int = 10, cfg: dict | None = None):
+    """Return (kept, dropped_count, dropped_details[(job, reason)])."""
+    cfg = cfg or {}
+    if not enabled:
+        return jobs, 0, []
+    with ThreadPoolExecutor(max_workers=workers) as ex:
+        texts = list(ex.map(_jd, jobs))
+    kept, dropped, details = [], 0, []
+    for j, jd in zip(jobs, texts):
+        res = scan_text(jd, tuple(cfg.get("jd_checks", US_CHECKS)),
+                        int(cfg.get("max_required_years", 4)))
+        if res["drop"]:
+            dropped += 1
+            ev = "; ".join(f"{k}: {', '.join(v)}" for k, v in res["flags"].items())
+            details.append((j, f"jd_{res['reason']} ({ev})"))
+            log.info("JD red-flag drop: %s @ %s (%s)", j.title, j.company_name, res["reason"])
+            continue
+        kept.append(j)
+    return kept, dropped, details

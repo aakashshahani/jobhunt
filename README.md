@@ -1,0 +1,113 @@
+# jobhunt
+
+A job-search pipeline with an MCP server on top, so Claude can run the search.
+
+The pipeline does the mechanical work for free: it pulls new postings from company job boards
+(Greenhouse, Lever, Ashby), big-tech career APIs, JobsDB, LinkedIn and Indeed, removes
+duplicates across boards, drops senior or stale roles, and reads every job description for red
+flags (no visa sponsorship, citizens only, security clearance, "Cantonese required", 5+ years).
+
+The judgement calls need a language model: is this job a good fit, which of my resume bullets
+fit it, how to word them. Instead of paying for an API key, `jobhunt` exposes the pipeline as
+an [MCP](https://modelcontextprotocol.io) server. Whichever Claude client is connected
+(Claude Desktop, Claude Code) does the reasoning through tools, and writes its results back:
+fit scores, notes, statuses, and a compiled one-page resume per job.
+
+```
+ job boards ──► pipeline (run.py) ──► SQLite queue ◄──► MCP server ◄──► Claude
+  8 sources      dedupe, filters,      jobs, scores,     11 tools,       reads jobs,
+                 red-flag scan         statuses, notes   3 resources,    scores fit,
+                                                         2 prompts       builds resumes
+                                                            │
+                                    resume content library ─┤ (every approved bullet, by id)
+                                    LaTeX template ─────────┘ ──► one-page PDF
+```
+
+## What Claude can do through it
+
+| Tool | What it does |
+|---|---|
+| `search_jobs` | Search the queue by words, status, fit score and age |
+| `get_job` | Full posting, fetching and caching the job description if needed |
+| `scan_job` | Red-flag scan with the quoted sentence that triggered each flag |
+| `keyword_gap` | Technical keywords in the posting that the base resume has and lacks |
+| `record_fit` | Save a 0-100 fit score and the reason; scores rank the queue |
+| `update_status` | Move a job through new, shortlisted, resume_ready, applied, interview... |
+| `tracker` | Funnel counts, response rate, applications due a follow-up |
+| `refresh_jobs` | Run the whole sourcing pipeline, with progress updates |
+| `list_bullets` | The approved resume bullets, each with a stable id |
+| `check_bullet` | Check a reworded bullet before using it (see below) |
+| `build_resume` | Compile a one-page PDF from bullet ids and save it next to the job |
+
+Resources: `jobhunt://profile`, `jobhunt://library`, `jobhunt://report`.
+Prompts: `triage` (score and shortlist today's jobs) and `tailor` (build a reviewed resume for one job).
+
+## A model cannot add facts to the resume
+
+Letting a model write a resume is risky: it rounds numbers up, invents a metric that sounds
+plausible, or brings back a claim that was already checked and removed. So `build_resume` does
+not take free text. It takes **bullet ids** from the content library (every bullet there was
+written and fact-checked by hand), plus optional rewordings, and the rewordings go through
+`guard.py` before anything compiles:
+
+- **Numbers:** every number in a rewording must appear in the bullet it rewrites. "15,000
+  transactions" cannot become "20,000", and "99.9% uptime" cannot appear from nowhere. Model and
+  version names (GPT-4.1, Claude Sonnet 4.6) are ignored so they do not count as claims.
+- **Wording:** phrases that failed a fact check are banned everywhere on the page, for example
+  "published" for a paper under review, or "replacing a 5-person team" for automation that
+  removed manual work.
+- **Retired bullets:** bullets marked retired in the library cannot be used at all.
+- **One page:** the PDF is compiled and rejected unless it is exactly one page, and its text
+  layer is checked the way an applicant tracking system reads it (contact details present,
+  sections in order, no symbols that extract as `?`).
+
+```text
+> check_bullet("Built a Python service posting 20,000 transactions a month with 99.9% uptime,
+               replacing a 5-person finance team", ["premium.automation-impact"])
+ok: false
+ - number 99.9 is not in the source bullet(s) premium.automation-impact
+ - number 20000 is not in the source bullet(s) premium.automation-impact
+ - banned wording (say 'eliminating manual entry for', never 'replacing N people')
+```
+
+## Setup
+
+```bash
+python -m venv .venv && .venv/Scripts/activate        # or source .venv/bin/activate
+pip install -e ".[sources,dev]"
+python run.py                                          # fill the queue once
+claude mcp add jobhunt --scope user -- jobhunt-mcp     # Claude Code
+```
+
+For Claude Desktop, add to `claude_desktop_config.json`:
+
+```json
+{ "mcpServers": { "jobhunt": { "command": "jobhunt-mcp",
+  "env": { "JOBHUNT_ROOT": "C:/path/to/job-hunt" } } } }
+```
+
+Resume building needs `pdflatex` (MiKTeX or TeX Live) and reads the content library from
+`JOBHUNT_MASTER_PROMPT`. Sources that need keys (Apify for LinkedIn career sites, Google Sheets
+sync) switch on when their key is in `.env`; everything else runs with no keys at all.
+
+## Configuration
+
+- `config/filters.yaml`: region (`hk` or `us`), freshness window, title rules, which job
+  description checks drop a job, maximum years of experience.
+- `config/companies.yaml`: company boards to poll, JobsDB and JobSpy queries.
+- `config/profile.md`: the candidate profile Claude reads before scoring.
+- `config/us/`: the archived US profile (adds the H-1B sponsorship filter from Department of
+  Labor filings).
+
+## Tests
+
+```bash
+pytest -q      # 58 tests
+ruff check .
+```
+
+The MCP tests drive the server the way Claude does, through an in-memory MCP client session
+against a seeded database: search, scan with evidence, fit and status round trips, guard
+rejections, resources and prompts. The resume tests assemble US and Hong Kong variants from
+bullet ids and compile one with LaTeX. CI runs the suite on Python 3.11 to 3.13, plus a job that
+installs TeX Live and checks a resume compiles to one page.

@@ -1,0 +1,242 @@
+# Filtering rules for the sourcing pipeline. Tune freely.
+
+# Only keep jobs posted within this many days (freshness lever).
+max_age_days: 2
+
+# Fetch each surviving JD and drop postings that say "no visa sponsorship",
+# require US citizenship, or require a security clearance. Adds one fetch per
+# kept job (the set is small after the freshness filter).
+scan_jd: true
+
+# Location handling
+us_only: true
+# treat remote postings with no country as US-eligible (pass, flagged)
+remote_counts_as_us: true
+
+# Level filter: drop titles containing any senior signal (new-grad focus).
+exclude_title_terms:
+  - senior
+  - sr.
+  - " sr "
+  - staff
+  - principal
+  - lead
+  - manager
+  - director
+  - head of
+  - vp
+  - "vice president"
+  - architect
+  - fellow
+  - " ii"
+  - " iii"
+  - " iv"
+  - "3+ years"
+  - "4+ years"
+  - "5+ years"
+  - intern            # we want full-time new-grad, not internships (flip if you want interns)
+
+# Entry-level signals -> flag as higher priority (not required)
+entry_title_terms:
+  - "new grad"
+  - "new graduate"
+  - "university grad"
+  - "early career"
+  - "entry level"
+  - "entry-level"
+  - "campus"
+  - "associate"
+  - "junior"
+  - " i "
+  - " i,"
+  - "level 1"
+  - "l1"
+  - "early-career"
+  - "recent grad"
+
+# Role filter: keep only titles matching one of these (SWE / ML / Data).
+# Broad on purpose -> the LLM scorer does precision. Add synonyms freely.
+role_title_terms:
+  # --- SWE / general ---
+  - "software engineer"
+  - "software developer"
+  - "software development engineer"
+  - "swe"
+  - "sde"                 # Amazon
+  - "member of technical staff"   # OpenAI/Anthropic/xAI new-grad term
+  - "mts"
+  - "forward deployed"
+  - "backend"
+  - "back end"
+  - "back-end"
+  - "frontend"
+  - "front end"
+  - "front-end"
+  - "full stack"
+  - "full-stack"
+  - "fullstack"
+  - "platform engineer"
+  - "infrastructure engineer"
+  - "systems engineer"
+  - "developer"
+  - "programmer"
+  # --- ML / AI ---
+  - "machine learning"
+  - "ml engineer"
+  - "mlops"
+  - "ml ops"
+  - "ai engineer"
+  - "artificial intelligence"
+  - "applied scientist"
+  - "applied ai"
+  - "research engineer"
+  - "research scientist"
+  - "nlp"
+  - "computer vision"
+  - "deep learning"
+  - "llm"
+  - "genai"
+  - "generative ai"
+  # --- Data ---
+  - "data engineer"
+  - "data scientist"
+  - "data science"
+  - "analytics engineer"
+  - "data platform"
+  - "quantitative"
+  # --- consulting / IT-services new-grad tech titles (Big 4, Accenture, TCS...) ---
+  - "technology analyst"
+  - "technology consultant"
+  - "technology consulting"
+  - "solution analyst"
+  - "solutions analyst"
+  - "programmer analyst"
+
+# Titles that contain a role keyword but are NOT SWE/ML/Data -> drop.
+exclude_role_terms:
+  - copywriter
+  - recruiter
+  - sales
+  - marketing
+  - "designer"
+  - product manager
+  - program manager
+  - project manager
+  - technical writer
+  - developer advocate
+  - developer relations
+  - developer experience
+  - community
+  - customer
+
+# Non-US markers (countries + major foreign cities) used to drop foreign
+# postings unless a US location is also present. Cities matter: an "ambiguous"
+# location with no country now defaults to KEEP, so foreign cities must be named.
+non_us_markers:
+  # countries / regions
+  - canada
+  - india
+  - united kingdom
+  - " uk"
+  - england
+  - scotland
+  - ireland
+  - germany
+  - france
+  - singapore
+  - australia
+  - new zealand
+  - netherlands
+  - poland
+  - israel
+  - japan
+  - china
+  - brazil
+  - mexico
+  - spain
+  - portugal
+  - romania
+  - switzerland
+  - sweden
+  - norway
+  - denmark
+  - finland
+  - austria
+  - czech
+  - hungary
+  - bulgaria
+  - ukraine
+  - philippines
+  - vietnam
+  - indonesia
+  - malaysia
+  - thailand
+  - south korea
+  - taiwan
+  - hong kong
+  - uae
+  - " emea"
+  - " apac"
+  - " latam"
+  # Canada cities
+  - toronto
+  - vancouver
+  - montreal
+  - waterloo
+  - ottawa
+  - calgary
+  # India cities
+  - bangalore
+  - bengaluru
+  - hyderabad
+  - pune
+  - chennai
+  - mumbai
+  - delhi
+  - gurgaon
+  - gurugram
+  - noida
+  # UK / Europe cities
+  - london
+  - manchester
+  - edinburgh
+  - dublin
+  - berlin
+  - munich
+  - frankfurt
+  - stuttgart
+  - hamburg
+  - cologne
+  - dusseldorf
+  - leipzig
+  - paris
+  - amsterdam
+  - zurich
+  - stockholm
+  - copenhagen
+  - warsaw
+  - krakow
+  - barcelona
+  - madrid
+  - milan
+  - vienna
+  - prague
+  - bucharest
+  - lisbon
+  # APAC / other cities
+  - tel aviv
+  - tokyo
+  - sydney
+  - melbourne
+  - seoul
+  - beijing
+  - shanghai
+  - shenzhen
+  - taipei
+  - bangkok
+  - jakarta
+  - manila
+  - dubai
+  - sao paulo
+  - mexico city
+  - bogota

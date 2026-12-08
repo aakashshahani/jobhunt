@@ -1,0 +1,80 @@
+# Curated high-likelihood sponsors NOT always present in older USCIS data
+# (newer AI startups, unicorns). Merged with the H-1B dataset. Add freely.
+OpenAI
+Anthropic
+xAI
+Mistral AI
+Cohere
+Perplexity
+Anysphere
+Cursor
+Sierra
+Decagon
+Harvey
+Glean
+Together AI
+Baseten
+Modal Labs
+Runway
+ElevenLabs
+Character AI
+Scale AI
+Mercor
+Cognition
+Sanctuary
+Physical Intelligence
+Safe Superintelligence
+Figure AI
+Skild AI
+Suno
+Luma AI
+Vercel
+Replit
+Linear
+Retool
+Ramp
+Brex
+Mercury
+Deel
+Rippling
+Notion
+Airtable
+Figma
+Vanta
+Rippling
+Clay
+Hebbia
+Ashby
+Gusto
+Plaid
+Chime
+Coinbase
+Robinhood
+Discord
+Reddit
+Airbnb
+DoorDash
+Instacart
+Stripe
+Databricks
+Snowflake
+Datadog
+Cloudflare
+Samsara
+Affirm
+Flexport
+Palantir
+Nvidia
+Meta
+Google
+Amazon
+Microsoft
+Apple
+Netflix
+Uber
+Lyft
+Pinterest
+Snap
+Salesforce
+Adobe
+Atlassian

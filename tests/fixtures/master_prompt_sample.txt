@@ -1,0 +1,258 @@
+Sample master prompt for tests (trimmed copy of the real one; phone replaced).
+
+==============================================================
+CONTENT LIBRARY
+(Select from these - do not invent new bullets)
+==============================================================
+BELLINI COLLEGE OF AI, CYBERSECURITY & COMPUTING, USF (work done in a named lab; the lab name stays off resumes) | AI/ML Engineer | Tampa, FL | Jan 2026 - Present
+[Industry / LLM Eval Pipeline]  (corporate-leaning default)
+* Built a reproducible LLM evaluation pipeline (temperature-0 batch inference, automated scoring) benchmarking \textbf{3} frontier LLMs (GPT-4.1, Gemini 2.5 Flash, Claude Sonnet 4.6) against \textbf{6} trained baselines across \textbf{2} detection tasks.
+[Industry / Model Result + Rigor]  (corporate-leaning default)
+* Drove the detector to \textbf{0.79} macro-F1 / \textbf{0.81} accuracy, significantly beating every trained baseline (XGBoost, fine-tuned DistilBERT) and approaching human-expert agreement, through precision-first prompt engineering, grouped cross-validation, and bootstrapped significance testing.
+[Industry / Optimization / Impact]  (alt — uses AC1 + false-positive-reduction story)
+* Lifted model agreement from AC1 \textbf{0.778} to \textbf{0.908} and curbed over-firing from \textbf{293} predictions toward the \textbf{121} true positives through systematic prompt iteration and data-quality checks; benchmarked a supervised ladder (LogReg, SVM, XGBoost, DistilBERT) proving a significant \textbf{+0.16} macro-F1 gain.
+PREMIUM TOYS (Hong Kong) | Software Engineering Intern | Remote -- Tampa, FL | May 2025 - Aug 2025
+[Automation / Impact -- flagship]
+* Built an unattended Python service that auto-posted \textbf{$\sim$15{,}000+} multi-currency (HKD/RMB, daily-refreshed FX) transactions per month into Tally via its XML interface, replacing a \textbf{5}-person finance team's manual bookkeeping and still running in production after the internship.
+[Cross-Team / Data Integration]
+* Engineered a product-catalog sync across \textbf{3{,}000+} SKUs spanning seasonal expo and China import/export lines, keeping merchandising and Tally accounting on a single source of truth and eliminating recurring reconciliation mismatches.
+[Reliability / Data Quality -- DO NOT USE: retired after a fact check; the test-suite claim is not supported]
+* (retired) Hardened the pipeline against messy real-world data (duplicate, malformed, and mismatched records) with automated reconciliation and a \textbf{30+}-test suite, keeping downstream finance reports accurate without manual cleanup.
+UNIVERSITY OF SOUTH FLORIDA | Machine Learning Research Intern | Tampa, FL | Aug 2024 - Apr 2025
+[Data Engineering/ETL]
+* Engineered an end-to-end ETL pipeline pulling protein sequences from the UniProt REST API and applying MMseqs2 clustering at a \textbf{30\%} similarity threshold to deduplicate and standardize a model-ready dataset.
+[ML/Deep Learning]
+* Trained an LSTM binding-site classifier (focal loss, Adam, dropout, LR scheduling) to \textbf{0.65} AUPRC / \textbf{0.61} MCC on a held-out test set, benchmarked against published CLAPE-SMB/SCRIBER with k-fold cross-validation.
+[Feature Engineering]
+* Built per-residue feature matrices integrating evolutionary conservation and physicochemical properties, enriching model inputs across large biological sequence datasets.
+PROJECTS
+ScholarLens | FastAPI, Next.js, pgvector, Claude API | https://github.com/aakashshahani/ScholarLens | Live: https://scholarlens-research.vercel.app
+[Technical Depth]
+* Architected a full-stack agentic RAG platform that decomposes papers into claims and flags contradictions via a two-stage BM25 + dense pre-filter and an LLM judge, reaching macro-F1 \textbf{0.788} / $\kappa$ \textbf{0.683} on a \textbf{42}-pair gold set across \textbf{3} domains.
+[Performance/Efficiency]
+* Cut \textbf{$\sim$4{,}500} pairwise LLM calls by over \textbf{90\%} and ran \textbf{6} analyses per paper concurrently for a \textbf{5$\times$} speedup at equal API cost.
+[Reliability/Infra]
+* Eliminated \textbf{$\sim$400MB} of local torch memory that was OOM-crashing a \textbf{512MB} host by selecting the embedding model on measured class separation and migrating to a hosted embedding API.
+PokerSim | Python, LLM agents (ReAct tool calling), LangGraph, FastAPI, Pyodide/WebAssembly | https://github.com/aakashshahani/pokersim | Live: https://pokersim-ai.vercel.app
+[AI Agents / Tool Calling -- flagship]
+* Built a tool-calling (ReAct) LLM poker agent that decides which calculations to run (Monte Carlo equity, pot odds, opponent reads) before acting, with every model action validated and clamped to a legal move and a legality rate tracked per agent.
+[Evaluation / Statistics]
+* Built an evaluation harness reporting win rate in bb/100 with \textbf{95\%} confidence intervals and duplicate-hand variance reduction, plus a pairwise multiplayer Elo ladder made order-independent, and flagged rate-limited LLM runs as unreliable instead of reporting them.
+[Generalization / Game Theory]
+* Validated the platform on a second environment, a sealed-bid auction, recovering known equilibria (truthful bidding wins second-price; shading wins first-price, the truthful bidder netting \textbf{0.00}) and a learning bidder that discovers shading from profit alone.
+==============================================================
+==============================================================
+FROZEN LaTeX SKELETON
+==============================================================
+\documentclass[letterpaper,11pt]{article}
+
+\usepackage{latexsym}
+\usepackage[empty]{fullpage}
+\usepackage{titlesec}
+\usepackage{marvosym}
+\usepackage[usenames,dvipsnames]{color}
+\usepackage{verbatim}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\usepackage{fancyhdr}
+\usepackage[english]{babel}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\input{glyphtounicode}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyfoot{}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0pt}
+
+\addtolength{\oddsidemargin}{-0.5in}
+\addtolength{\evensidemargin}{-0.5in}
+\addtolength{\textwidth}{1in}
+\addtolength{\topmargin}{-.65in}
+\addtolength{\textheight}{1.3in}
+
+\urlstyle{same}
+\raggedbottom
+\raggedright
+\setlength{\tabcolsep}{0in}
+
+\titleformat{\section}{
+  \vspace{-4pt}\scshape\raggedright\large
+}{}{0em}{}[\color{black}\titlerule \vspace{-5pt}]
+
+\pdfgentounicode=1
+
+\newcommand{\bluelink}[2]{\href{#1}{\textcolor{blue}{\underline{#2}}}}
+
+\newcommand{\resumeItem}[1]{
+  \item\small{
+    {#1 \vspace{-2pt}}
+  }
+}
+\newcommand{\resumeSubheading}[4]{
+  \vspace{-2pt}\item
+    \begin{tabular*}{0.97\textwidth}[t]{l@{\extracolsep{\fill}}r}
+      \textbf{#1} & #2 \\
+      \textit{\small#3} & \textit{\small #4} \\
+    \end{tabular*}\vspace{-7pt}
+}
+\newcommand{\resumeProjectHeading}[2]{
+    \item
+    \begin{tabular*}{0.97\textwidth}{l@{\extracolsep{\fill}}r}
+      \small#1 & \small#2 \\
+    \end{tabular*}\vspace{-7pt}
+}
+\newcommand{\resumeSubItem}[1]{\resumeItem{#1}\vspace{-4pt}}
+\renewcommand\labelitemii{$\vcenter{\hbox{\tiny$\bullet$}}$}
+\newcommand{\resumeSubHeadingListStart}{\begin{itemize}[leftmargin=0.15in, label={}]}
+\newcommand{\resumeSubHeadingListEnd}{\end{itemize}}
+\newcommand{\resumeItemListStart}{\begin{itemize}}
+\newcommand{\resumeItemListEnd}{\end{itemize}\vspace{-5pt}}
+
+\begin{document}
+
+\begin{center}
+    \textbf{\Huge \scshape Aakash Shahani} \\ \vspace{1pt}
+    \small \href{mailto:aakashshahani76@gmail.com}{\underline{aakashshahani76@gmail.com}} $|$ +1 555-010-0000 (WhatsApp) $|$
+    \href{https://linkedin.com/in/aakash-shahani}{\underline{LinkedIn}} $|$
+    \href{https://github.com/aakashshahani}{\underline{GitHub}} $|$
+    \href{https://aakashshahani.github.io}{\underline{Portfolio}} $|$ \mbox{\textbf{Right to work in HK}}
+\end{center}
+
+%-----------EDUCATION-----------
+\section{Education}
+  \resumeSubHeadingListStart
+    \resumeSubheading
+      {University of South Florida (USF)}{Graduation: December 2025}
+      {Bachelor of Science in Computer Science}{}
+  \resumeSubHeadingListEnd
+% NOTE: "Relevant coursework" line was dropped to make room for the Publications
+% section (higher signal). If a JD drops the CHB paper or you need coursework
+% keywords, restore it here:
+% \resumeItemListStart \resumeItem{Relevant coursework: Data Structures \& Algorithms, Operating Systems, Distributed Systems, Database Design, Big Data Storage \& Analysis, Probability \& Statistics, Software Engineering} \resumeItemListEnd
+
+%-----------TECHNICAL SKILLS-----------
+\section{Technical Skills}
+ \begin{itemize}[leftmargin=0.15in, label={}]
+    \small{\item{
+     \textbf{Languages}{: Python, SQL, TypeScript/JavaScript, C++, Bash} \\
+     \textbf{Generative AI}{: LLMs (OpenAI, Claude), RAG, AI Agents (LangGraph), Prompt Engineering, LLM Evaluation} \\
+     \textbf{Machine Learning}{: PyTorch, Hugging Face, LoRA, scikit-learn, XGBoost, pandas, Vector DBs (pgvector, FAISS)} \\
+     \textbf{Backend \& Cloud}{: FastAPI (REST APIs), PostgreSQL, AWS (S3, Glue, Athena), Docker, Kafka, Spark, ETL, Linux} \\
+     \textbf{Web \& Tools}{: Git, CI/CD (GitHub Actions), pytest, React, Next.js, Power BI, Prometheus/Grafana, Claude Code} \\
+     \textbf{Spoken Languages}{: English (Native), Hindi (Fluent), French (Intermediate, IGCSE A*)}
+    }}
+ \end{itemize}
+
+%-----------EXPERIENCE-----------
+\section{Experience}
+  \resumeSubHeadingListStart
+    \resumeSubheading
+      {AI/ML Engineer}{Jan 2026 -- Present}
+      {Bellini College of AI, Cybersecurity \& Computing, University of South Florida}{Tampa, FL}
+      \resumeItemListStart
+        \resumeItem{BULLET_CSSAI_1}
+        \resumeItem{BULLET_CSSAI_2}
+        \resumeItem{BULLET_CSSAI_3}
+      \resumeItemListEnd
+    \resumeSubheading
+      {Software Engineering Intern}{May 2025 -- Aug 2025}
+      {Premium Toys (Hong Kong)}{Remote -- Tampa, FL}
+      \resumeItemListStart
+        \resumeItem{BULLET_PREMIUM_1}
+        \resumeItem{BULLET_PREMIUM_2}
+        \resumeItem{BULLET_PREMIUM_3}
+      \resumeItemListEnd
+    \resumeSubheading
+      {Machine Learning Research Intern}{Aug 2024 -- Apr 2025}
+      {University of South Florida}{Tampa, FL}
+      \resumeItemListStart
+        \resumeItem{BULLET_USF_1}
+        \resumeItem{BULLET_USF_2}
+        \resumeItem{BULLET_USF_3}
+      \resumeItemListEnd
+  \resumeSubHeadingListEnd
+
+%-----------PUBLICATIONS-----------
+% One under-review co-authored paper. Keep the "under review" label until the
+% journal actually accepts it (then change to "accepted / in press", then a
+% full citation once published). Bold Aakash's name only.
+\section{Publications}
+  \resumeSubHeadingListStart
+    \resumeItem{R. A. Baten, M. A. Urmi, \textbf{A. Shahani}, ``Strategic Adaptability Under Changing Contexts: Behavioral Reorganization in Negotiation,'' \emph{Computers in Human Behavior} (Elsevier), under review, 2026.}
+  \resumeSubHeadingListEnd
+
+%-----------PROJECTS-----------
+% Include the 2-4 most JD-relevant projects (see Project Selection Guide).
+% Ready-made headings for all 7 projects below - ScholarLens, splatforge and
+% tickforge get a second (Live Demo) link, since they have real separate
+% live URLs. Every other project shows a single GitHub link.
+\section{Projects}
+    \resumeSubHeadingListStart
+      \resumeProjectHeading
+          {\textbf{ScholarLens: Research Contradiction Finder} $|$ \emph{Python, FastAPI, pgvector, Claude API}}
+          {\bluelink{https://github.com/aakashshahani/ScholarLens}{GitHub} $|$ \bluelink{https://scholarlens-research.vercel.app}{Live Demo}}
+          \resumeItemListStart
+            \resumeItem{BULLET_P_SCHOLARLENS_1}
+            \resumeItem{BULLET_P_SCHOLARLENS_2}
+          \resumeItemListEnd
+      \resumeProjectHeading
+          {\textbf{TradePulse: Real-Time Streaming Pipeline} $|$ \emph{Kafka, Spark Streaming, Docker}}
+          {\bluelink{https://github.com/aakashshahani/tradepulse}{GitHub} $|$ \bluelink{https://tradepulse-live.vercel.app}{Live Demo}}
+          \resumeItemListStart
+            \resumeItem{BULLET_P_TRADEPULSE_1}
+            \resumeItem{BULLET_P_TRADEPULSE_2}
+          \resumeItemListEnd
+      \resumeProjectHeading
+          {\textbf{NewsRec: Cold-Start News Recommender} $|$ \emph{PyTorch, FAISS, FastAPI, Docker}}
+          {\bluelink{https://github.com/aakashshahani/newsrec}{GitHub} $|$ \bluelink{https://newsrec.vercel.app}{Live Demo}}
+          \resumeItemListStart
+            \resumeItem{BULLET_P_NEWSREC_1}
+            \resumeItem{BULLET_P_NEWSREC_2}
+          \resumeItemListEnd
+      \resumeProjectHeading
+          {\textbf{FraudGuard: End-to-End ML Fraud Detection} $|$ \emph{XGBoost, FastAPI, SHAP, Docker}}
+          {\bluelink{https://github.com/aakashshahani/fraudguard}{GitHub} $|$ \bluelink{https://fraudguard-ml.vercel.app}{Live Demo}}
+          \resumeItemListStart
+            \resumeItem{BULLET_P_FRAUDGUARD_1}
+            \resumeItem{BULLET_P_FRAUDGUARD_2}
+          \resumeItemListEnd
+      \resumeProjectHeading
+          {\textbf{UrbanFlow: Data Lakehouse Platform} $|$ \emph{Airflow, dbt, Apache Iceberg, AWS, Terraform}}
+          {\bluelink{https://github.com/aakashshahani/urbanflow}{GitHub} $|$ \bluelink{https://urbanflow-nyc.vercel.app}{Live Demo}}
+          \resumeItemListStart
+            \resumeItem{BULLET_P_URBANFLOW_1}
+            \resumeItem{BULLET_P_URBANFLOW_2}
+          \resumeItemListEnd
+      \resumeProjectHeading
+          {\textbf{splatforge: 3D Gaussian Splatting from Scratch} $|$ \emph{CUDA, C++, PyTorch, WebGPU}}
+          {\bluelink{https://github.com/aakashshahani/splatforge}{GitHub} $|$ \bluelink{https://splatforge3d.vercel.app}{Live Demo}}
+          \resumeItemListStart
+            \resumeItem{BULLET_P_SPLATFORGE_1}
+            \resumeItem{BULLET_P_SPLATFORGE_2}
+          \resumeItemListEnd
+      \resumeProjectHeading
+          {\textbf{tickforge: Low-Latency Exchange \& Market Data Platform} $|$ \emph{C++20, Python, TypeScript, WebAssembly}}
+          {\bluelink{https://github.com/aakashshahani/tickforge}{GitHub} $|$ \bluelink{https://tickforge-exchange.vercel.app}{Live Demo}}
+          \resumeItemListStart
+            \resumeItem{BULLET_P_TICKFORGE_1}
+            \resumeItem{BULLET_P_TICKFORGE_2}
+          \resumeItemListEnd
+      \resumeProjectHeading
+          {\textbf{PokerSim: AI Agents Under Hidden Information} $|$ \emph{Python, LLM Agents, LangGraph, WebAssembly}}
+          {\bluelink{https://github.com/aakashshahani/pokersim}{GitHub} $|$ \bluelink{https://pokersim-ai.vercel.app}{Live Demo}}
+          \resumeItemListStart
+            \resumeItem{BULLET_P_POKERSIM_1}
+            \resumeItem{BULLET_P_POKERSIM_2}
+          \resumeItemListEnd
+    \resumeSubHeadingListEnd
+
+%-----------LEADERSHIP & HONORS-----------
+\section{Leadership \& Honors}
+  \resumeSubHeadingListStart
+    \resumeItem{\textbf{Workshop Lead}, Data Science Club at USF (2023): designed and led workshops on Python, pandas, and scikit-learn.}
+    \resumeItem{\textbf{Green \& Gold Director's Waiver} (\$36,000 merit scholarship, USF, 2021--2025); \textbf{Dean's List} (Spring 2022).}
+  \resumeSubHeadingListEnd
+
+\end{document}

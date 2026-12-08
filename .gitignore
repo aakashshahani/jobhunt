@@ -1,0 +1,26 @@
+# secrets
+.env
+*.json.key
+service-account*.json
+
+# personal job-search state: the queue, applications, generated resumes
+data/jobs.db
+data/queue.csv
+data/us/
+data/*.bak
+output/
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+build/
+dist/
+
+# LaTeX scratch
+*.aux
+*.log
+*.out

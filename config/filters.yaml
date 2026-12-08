@@ -1,0 +1,263 @@
+# Filtering rules — HONG KONG profile (active since 2026-10-01).
+# The US / H-1B profile is archived in config/us/filters.yaml.
+
+region: hk
+check_h1b: false            # HK profile -> no sponsorship step
+
+# Only keep postings listed within this many days. HK volume is lower than the
+# US (JobsDB ICT ~70 new/day), so a 3-day window loses nothing on a daily run.
+max_age_days: 3
+
+# Fetch each surviving JD and drop postings that REQUIRE Chinese or ask for too
+# much experience.
+scan_jd: true
+jd_checks: [language_required, too_senior]
+# Most years of required experience still worth applying to. Ranges count at
+# their lower bound ("1-3 years" -> 1 -> kept); "3+ years" / "minimum 3" -> dropped.
+max_required_years: 2
+
+# blank-location postings are trusted only from HK-only sources
+hk_only_sources: [jobsdb]
+
+# Level filter: drop titles containing any senior signal.
+exclude_title_terms:
+  - senior
+  - sr.
+  - " sr "
+  - staff
+  - principal
+  - lead
+  - manager
+  - director
+  - head of
+  - " vp"
+  - "vice president"
+  - architect
+  - fellow
+  - " ii"
+  - " iii"
+  - " iv"
+  - "3+ years"
+  - "4+ years"
+  - "5+ years"
+  - intern
+  - internship
+  - "part-time"
+  - "part time"
+  - "summer analyst"
+  - "placement"
+
+# Entry-level signals -> ranked first in the queue (not required)
+entry_title_terms:
+  - "graduate"
+  - "trainee"
+  - "fresh grad"
+  - "new grad"
+  - "entry level"
+  - "entry-level"
+  - "early career"
+  - "early-career"
+  - "junior"
+  - "assistant"
+  - "associate"
+  - "campus"
+  - "2027"
+  - " i "
+  - " i,"
+  - "level 1"
+
+# Role filter: every in-demand tech role (not just SWE). Broad on purpose —
+# the JD scan + your judgement do the precision.
+role_title_terms:
+  # --- software ---
+  - "software"
+  - "developer"
+  - "programmer"          # incl. HK "Analyst Programmer"
+  - "swe"
+  - "sde"
+  - "engineer, platform"
+  - "backend"
+  - "back end"
+  - "back-end"
+  - "frontend"
+  - "front end"
+  - "front-end"
+  - "full stack"
+  - "full-stack"
+  - "fullstack"
+  - "mobile"
+  - "ios"
+  - "android"
+  - "web engineer"
+  - "application engineer"
+  - "applications engineer"
+  - "member of technical staff"
+  - "forward deployed"
+  - "qa engineer"
+  - "test engineer"
+  - "automation engineer"
+  - "quality assurance"
+  - "sdet"
+  # --- AI / ML / data ---
+  - "machine learning"
+  - "ml engineer"
+  - "mlops"
+  - "ai engineer"
+  - " ai "
+  - " ai/"
+  - " ai-"
+  - "(ai"
+  - "artificial intelligence"
+  - "genai"
+  - "generative ai"
+  - "llm"
+  - "nlp"
+  - "computer vision"
+  - "deep learning"
+  - "applied scientist"
+  - "research engineer"
+  - "research scientist"
+  - "research assistant"
+  - "data engineer"
+  - "data scientist"
+  - "data science"
+  - "data analyst"
+  - "data analytics"
+  - "analytics engineer"
+  - "business intelligence"
+  - " bi "
+  - "data platform"
+  - "data governance"
+  - "quantitative"
+  - "quant"
+  # --- cloud / infra / security ---
+  - "cloud"
+  - "devops"
+  - "dev ops"
+  - "sre"
+  - "site reliability"
+  - "platform engineer"
+  - "infrastructure"
+  - "systems engineer"
+  - "system engineer"
+  - "network engineer"
+  - "cyber"
+  - "security engineer"
+  - "security analyst"
+  - "information security"
+  - "soc analyst"
+  - "penetration"
+  - "linux"
+  - "database"
+  - "dba"
+  # --- technology analyst / bank & consulting tech / graduate schemes ---
+  - "technology"            # Graduate Trainee - Technology, Technology Officer...
+  - " it "
+  - "technology analyst"
+  - "technology graduate"
+  - "technology consultant"
+  - "technology consulting"
+  - "technology risk"
+  - "it analyst"
+  - "it graduate"
+  - "it officer"
+  - "it trainee"
+  - "systems analyst"
+  - "system analyst"
+  - "solution analyst"
+  - "solutions analyst"
+  - "technical business analyst"
+  - "it business analyst"
+  - "business analyst - technology"
+  - "business analyst, technology"
+  - "digital"
+  - "engineering graduate"
+  - "graduate engineer"
+  # --- tech-adjacent hybrids (trading firms / banks / SaaS) ---
+  - "solutions engineer"
+  - "solution engineer"
+  - "sales engineer"
+  - "implementation"
+  - "integration engineer"
+  - "technical consultant"
+  - "technical account"
+  - "technical support engineer"
+  - "production support"
+  - "application support"
+  - "trading systems"
+  - "trading desk operations"
+  - "trade support"
+  - "operations tech"
+  - "technical operations"
+  - "fix "
+  - "connectivity"
+  - "market data"
+  - "product analyst"
+  - "technical product"
+  - "strategy & product"
+  - "blockchain"
+  - "smart contract"
+  - "web3"
+
+# Titles that hit a role keyword but are NOT tech careers -> drop.
+exclude_role_terms:
+  - copywriter
+  - recruiter
+  - "talent acquisition"
+  - "sales executive"
+  - "sales manager"
+  - "account executive"
+  - "business development"
+  - marketing
+  - "designer"
+  - "graphic"
+  - "product manager"
+  - "program manager"
+  - "project manager"
+  - "technical writer"
+  - "developer relations"
+  - "community"
+  - "customer service"
+  - "customer success"
+  - "helpdesk"
+  - "help desk"
+  - "desktop support"
+  - "field technician"
+  - "technician"
+  - "property"
+  - "real estate"
+  - "teacher"
+  - "tutor"
+  - "nurse"
+  - "accountant"
+  - "accounting"
+  - "audit"
+  - "content creator"
+  - "social media"
+  - "digital marketing"
+  - "e-commerce executive"
+  - "merchandiser"
+  - "receptionist"
+  - "clerk"
+  - "data entry"
+  - "driver"
+  - "construction"
+  - "building services"
+  - "electrical engineer"
+  - "mechanical engineer"
+  - "civil engineer"
+  - "structural engineer"
+  - "recruitment"
+  - "headhunt"
+  - "co-founder"
+  - "cofounder"
+  - "equity role"
+  - "product creation"      # apparel product development (e.g. lululemon)
+  - "process integration"   # semiconductor fab process
+  - "process engineer"
+  - "digital learning"
+  - "tutor"
+
+# kept for the archived US profile (unused while region: hk)
+remote_counts_as_us: true
+non_us_markers: []

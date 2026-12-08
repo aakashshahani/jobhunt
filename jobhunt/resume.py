@@ -1,0 +1,266 @@
+"""Build a one-page resume from library bullet ids.
+
+The master prompt's FROZEN LaTeX SKELETON is the template: its preamble, header,
+education, skills, publication and leadership blocks are used exactly as
+written. A ResumeSpec only says which bullets go under each role, which projects
+appear (in order) and which bullets they carry. Rewordings are allowed but go
+through guard.check_rewrite first, so no number can appear that the library
+does not state.
+
+build() writes the .tex, compiles it twice with pdflatex, and reports the page
+count and an ATS-style check of the PDF's text layer.
+"""
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from . import guard
+from .library import Bullet, Library
+
+SKELETON_START = r"\documentclass"
+SKELETON_END = r"\end{document}"
+EXPERIENCE_ORDER = ("cssai", "premium", "usf")
+_PLACEHOLDER = {"cssai": "CSSAI", "premium": "PREMIUM", "usf": "USF"}
+US_COURSEWORK = ("Data Structures \\& Algorithms, Operating Systems, Distributed Systems, "
+                 "Database Design")
+FONT_SIZES = ("11pt", "10.5pt", "10pt")
+
+
+@dataclass
+class ProjectPick:
+    id: str                       # library section id, e.g. "scholarlens"
+    bullets: list[str]            # bullet ids, in order
+
+
+@dataclass
+class ResumeSpec:
+    region: str = "us"            # "us" | "hk"
+    experience: dict[str, list[str]] = field(default_factory=dict)  # section id -> bullet ids
+    projects: list[ProjectPick] = field(default_factory=list)
+    rewrites: dict[str, str] = field(default_factory=dict)  # bullet id -> plain-text rewording
+    font_size: str = "11pt"
+
+
+@dataclass
+class BuildResult:
+    ok: bool
+    tex_path: str = ""
+    pdf_path: str = ""
+    pages: int = 0
+    problems: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+    text_layer: str = ""
+
+
+def skeleton(master_text: str) -> str:
+    sec = master_text.find("FROZEN LaTeX SKELETON")
+    a = master_text.find(SKELETON_START, sec)
+    b = master_text.find(SKELETON_END, a)
+    if sec < 0 or a < 0 or b < 0:
+        raise ValueError("master prompt has no FROZEN LaTeX SKELETON with a \\documentclass ... \\end{document}")
+    return master_text[a:b + len(SKELETON_END)].replace("\r\n", "\n")
+
+
+# ---------------------------------------------------------------- text -> tex
+_ESC = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#",
+        "_": r"\_", "{": r"\{", "}": r"\}", "~": r"$\sim$", "^": r"\^{}"}
+_BOLD_NUM = re.compile(r"(?<![\w.])([+-]?\d[\d,]*(?:\.\d+)?(?:\s?%|x\b|\+)?)")
+
+
+def plain_to_tex(text: str) -> str:
+    """Escape a plain-text bullet for LaTeX and bold its numbers (the house style)."""
+    out = "".join(_ESC.get(c, c) for c in text.strip())
+    out = out.replace("\u2014", "-").replace("\u2013", "--")
+
+    def bold(m: re.Match) -> str:
+        tok = m.group(1).replace(" %", "%")
+        tok = tok.replace(",", "{,}").replace("%", r"\%")
+        return r"\textbf{" + tok + "}"
+    # numbers only outside the escapes we just produced
+    return _BOLD_NUM.sub(bold, out.replace(r"\%", "%")).replace(r"\textbf{\%}", r"\%")
+
+
+# ---------------------------------------------------------------- assembly
+def _item_list(lines: list[str], indent: str) -> str:
+    inner = "\n".join(f"{indent}  \\resumeItem{{{t}}}" for t in lines)
+    return f"{indent}\\resumeItemListStart\n{inner}\n{indent}\\resumeItemListEnd"
+
+
+def _bullet_tex(lib: Library, bid: str, spec: ResumeSpec, problems: list[str]) -> str:
+    try:
+        b = lib.get(bid)
+    except KeyError as e:
+        problems.append(str(e))
+        return ""
+    if b.retired:
+        problems.append(f"{bid} is retired and may not be used")
+    if bid in spec.rewrites:
+        verdict = guard.check_rewrite(spec.rewrites[bid], [b])
+        problems.extend(f"{bid}: {p}" for p in verdict.problems)
+        return plain_to_tex(spec.rewrites[bid])
+    return b.tex
+
+
+def assemble(lib: Library, master_text: str, spec: ResumeSpec) -> tuple[str, list[str]]:
+    problems: list[str] = []
+    tex = skeleton(master_text)
+
+    if spec.font_size not in FONT_SIZES:
+        problems.append(f"font_size must be one of {FONT_SIZES}")
+    elif spec.font_size != "11pt":
+        size = spec.font_size[:-2]
+        # fix-cm lets Computer Modern scale to any size (otherwise 10.5pt quietly falls back)
+        tex = tex.replace("\\documentclass[letterpaper,11pt]{article}",
+                          "\\RequirePackage{fix-cm}\n\\documentclass[letterpaper,11pt]{article}\n"
+                          f"\\usepackage{{scrextend}}\n\\changefontsizes{{{size}pt}}", 1)
+
+    # header + region-specific lines
+    if spec.region == "us":
+        tex = re.sub(r"\+1 ([\d-]+) \(WhatsApp\)", r"\1", tex)
+        tex = re.sub(r"\s*\$\|\$\s*\\mbox\{\\textbf\{Right to work in HK\}\}", "", tex)
+        tex = re.sub(r" \\\\\n\s*\\textbf\{Spoken Languages\}\{[^\n]*\}", "", tex)
+        course = (" \\begin{itemize}[leftmargin=0.15in, label={}]\n"
+                  f"    \\small{{\\item{{\\textbf{{Relevant Coursework}}{{: {US_COURSEWORK}}}}}}}\n"
+                  " \\end{itemize}\n \\vspace{-6pt}\n")
+        tex = re.sub(r"(\\section\{Education\}.*?\\resumeSubHeadingListEnd\n)",
+                     lambda m: m.group(1) + course, tex, count=1, flags=re.S)
+    elif spec.region != "hk":
+        problems.append("region must be 'us' or 'hk'")
+    # drop the skeleton's commented coursework hint
+    tex = re.sub(r"(?m)^% NOTE: \"Relevant coursework\".*\n(?:%.*\n)*", "", tex)
+
+    # experience: replace each role's placeholder list with the chosen bullets
+    for sid in EXPERIENCE_ORDER:
+        tag = _PLACEHOLDER[sid]
+        pat = re.compile(r"( *)\\resumeItemListStart\n(?:.*BULLET_" + tag + r"_\d.*\n)+\s*\\resumeItemListEnd")
+        picks = spec.experience.get(sid, [])
+        lines = [t for t in (_bullet_tex(lib, b, spec, problems) for b in picks) if t]
+        m = pat.search(tex)
+        if not m:
+            problems.append(f"skeleton has no bullet slots for {sid}")
+            continue
+        if not lines:
+            problems.append(f"no bullets chosen for {sid}; every role needs at least one")
+        tex = tex[:m.start()] + _item_list(lines, m.group(1)) + tex[m.end():]
+
+    # projects: keep only the chosen headings, in the chosen order
+    proj = re.search(r"(\\section\{Projects\}\n\s*\\resumeSubHeadingListStart\n)(.*?)(\n\s*\\resumeSubHeadingListEnd)",
+                     tex, re.S)
+    if not proj:
+        problems.append("skeleton has no Projects section")
+        return tex, problems
+    blocks = re.findall(r"( *\\resumeProjectHeading\n.*?\\resumeItemListEnd)", proj.group(2), re.S)
+    by_tag = {}
+    for blk in blocks:
+        m = re.search(r"BULLET_P_([A-Z]+)_\d", blk)
+        if m:
+            by_tag[m.group(1).lower()] = blk
+    chosen = []
+    for p in spec.projects:
+        blk = by_tag.get(p.id)
+        if blk is None:
+            problems.append(f"no project heading for {p.id!r} in the skeleton (have: {', '.join(sorted(by_tag))})")
+            continue
+        for bid in p.bullets:
+            if not bid.startswith(p.id + "."):
+                problems.append(f"{bid} does not belong to project {p.id}")
+        lines = [t for t in (_bullet_tex(lib, b, spec, problems) for b in p.bullets) if t]
+        indent = re.search(r"( *)\\resumeItemListStart", blk).group(1)
+        blk = re.sub(r" *\\resumeItemListStart.*?\\resumeItemListEnd", lambda _m, ln=lines, ind=indent: _item_list(ln, ind), blk, flags=re.S)
+        chosen.append(blk)
+    if not chosen:
+        problems.append("choose at least one project")
+    tex = tex[:proj.start(2)] + "\n".join(chosen) + tex[proj.end(2):]
+
+    # the finished page must pass the same wording rules as a rewrite
+    body = tex[tex.find("\\begin{document}"):]
+    for p in guard.check_phrases(re.sub(r"(?m)%.*$", "", body)):
+        problems.append("final page: " + p)
+    if "BULLET_" in body:
+        problems.append("unfilled placeholder left in the page")
+    return tex, problems
+
+
+# ---------------------------------------------------------------- compile
+def pdflatex_path() -> str | None:
+    import os
+    cand = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs/MiKTeX/miktex/bin/x64/pdflatex.exe"
+    if cand.exists():
+        return str(cand)
+    return shutil.which("pdflatex")
+
+
+def _text_layer(pdf: Path) -> str:
+    tool = shutil.which("pdftotext")
+    if not tool:
+        return ""
+    r = subprocess.run([tool, "-layout", str(pdf), "-"], capture_output=True, timeout=60)
+    return r.stdout.decode("utf-8", "replace")
+
+
+def ats_check(text: str, region: str) -> list[str]:
+    """What an applicant tracking system would trip on, read from the PDF text."""
+    if not text:
+        return ["pdftotext not found: text layer not checked"]
+    warns = []
+    for need in ("Aakash Shahani", "aakashshahani76@gmail.com", "LinkedIn", "GitHub", "Portfolio"):
+        if need not in text:
+            warns.append(f"text layer is missing {need!r}")
+    if region == "hk" and "Right to work in HK" not in text:
+        warns.append("HK resume without 'Right to work in HK'")
+    up = text.upper()
+    order = [up.find(s) for s in ("EDUCATION", "TECHNICAL SKILLS", "EXPERIENCE", "PROJECTS")]
+    if -1 not in order and order != sorted(order):
+        warns.append("sections read out of order")
+    # anything that extracts as '?' or U+FFFD is a broken symbol, except the bullet
+    # marker itself, which pdftotext renders as U+FFFD at the start of a line
+    broken = [ln.strip() for ln in text.splitlines()
+              if "\ufffd" in ln.strip()[1:] or re.search(r"\w\?|\?\w|\(\s+\d", ln)]
+    warns += [f"broken glyph: {ln[:80]}" for ln in broken[:3]]
+    return warns
+
+
+def build(lib: Library, master_text: str, spec: ResumeSpec, out_dir: str | Path,
+          name: str = "Aakash_Shahani_Resume") -> BuildResult:
+    tex, problems = assemble(lib, master_text, spec)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    tex_path = out / f"{name}.tex"
+    tex_path.write_text(tex, encoding="utf-8")
+    res = BuildResult(ok=False, tex_path=str(tex_path), problems=problems)
+    if problems:
+        return res
+    exe = pdflatex_path()
+    if not exe:
+        res.problems.append("pdflatex not found (install MiKTeX or TeX Live)")
+        return res
+    log = ""
+    for _ in range(2):
+        r = subprocess.run([exe, "-interaction=nonstopmode", tex_path.name], cwd=out,
+                           capture_output=True, timeout=180)
+        log = r.stdout.decode("utf-8", "replace")
+    m = re.search(r"Output written on .*?\((\d+) pages?", log)
+    if not m:
+        err = re.findall(r"(?m)^! .*$", log)
+        res.problems.append("LaTeX failed: " + (err[0] if err else "no PDF written"))
+        return res
+    res.pages = int(m.group(1))
+    res.pdf_path = str(out / f"{name}.pdf")
+    if res.pages != 1:
+        res.problems.append(f"resume is {res.pages} pages; drop a project bullet, shorten a bullet, "
+                            "or set font_size to 10.5pt")
+    res.text_layer = _text_layer(Path(res.pdf_path))
+    res.warnings = ats_check(res.text_layer, spec.region)
+    for f in out.glob(f"{name}.*"):
+        if f.suffix in (".aux", ".log", ".out"):
+            f.unlink(missing_ok=True)
+    res.ok = not res.problems
+    return res
+
+
+def bullets_for(lib: Library, ids: list[str]) -> list[Bullet]:
+    return [lib.get(i) for i in ids]

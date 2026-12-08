@@ -1,0 +1,411 @@
+"""job-hunt as an MCP server: Claude becomes the job-search agent.
+
+The pipeline (run.py) does the mechanical work for free: it pulls postings from
+the ATS boards, JobsDB, LinkedIn/Indeed, filters them and scans each job
+description for red flags. The judgement calls (is this a good fit, which
+bullets fit this job, how to word them) need a language model. Rather than pay
+for an API key, this server exposes the pipeline to whatever Claude client is
+connected (Claude Desktop, Claude Code), so the model you already use does the
+reasoning and writes its results back through tools.
+
+Run:  python -m jobhunt.mcp_server            (stdio, for Claude Desktop / Code)
+Add:  claude mcp add jobhunt -- python -m jobhunt.mcp_server
+"""
+from __future__ import annotations
+
+import os
+import re
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Literal
+
+import anyio
+import yaml
+from mcp.server.mcpserver import Context, MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import BaseModel, Field
+
+from . import guard, jdscan, keywordgap
+from .library import Library, tex_to_text
+from .models import Job
+from .resume import ProjectPick, ResumeSpec, build
+from .store import Store
+
+ROOT = Path(os.environ.get("JOBHUNT_ROOT", Path(__file__).resolve().parents[1]))
+MASTER = Path(os.environ.get("JOBHUNT_MASTER_PROMPT",
+                             Path.home() / "OneDrive" / "Desktop" / "Aakash_Master_Resume_Prompt.txt"))
+BASE_RESUMES = {
+    "us": Path(os.environ.get("JOBHUNT_RESUME_US", Path.home() / "OneDrive/Desktop/US_Resume/Aakash_Shahani_Resume.tex")),
+    "hk": Path(os.environ.get("JOBHUNT_RESUME_HK", Path.home() / "OneDrive/Desktop/HK_Resumes/Aakash_Shahani_Resume_HK.tex")),
+}
+STATUSES = ("new", "shortlisted", "skipped", "resume_ready", "applied", "referral_sent",
+            "responded", "interview", "offer", "rejected")
+Status = Literal["new", "shortlisted", "skipped", "resume_ready", "applied", "referral_sent",
+                 "responded", "interview", "offer", "rejected"]
+Region = Literal["us", "hk"]
+
+server = MCPServer(
+    "jobhunt",
+    title="Job hunt",
+    version="2.0.0",
+    instructions=(
+        "Aakash Shahani's job search. Typical flow: search_jobs -> get_job / scan_job -> "
+        "record_fit for each job you assess -> update_status('shortlisted') -> for a shortlisted "
+        "job, keyword_gap, list_bullets, then build_resume. Never invent facts: build_resume only "
+        "accepts bullet ids from list_bullets, and any rewording is checked so it cannot add a "
+        "number the original bullet does not state. Ask before marking a job 'applied'."
+    ),
+)
+
+
+# ------------------------------------------------------------------ helpers
+def _store() -> Store:
+    return Store(ROOT / "data" / "jobs.db")
+
+
+def _filters_cfg() -> dict:
+    p = ROOT / "config" / "filters.yaml"
+    return yaml.safe_load(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+def _library() -> Library:
+    if not MASTER.exists():
+        raise ToolError(f"master prompt not found at {MASTER} (set JOBHUNT_MASTER_PROMPT)")
+    return Library.load(MASTER)
+
+
+def _job(store: Store, key: str) -> Job:
+    for j in store.fetch(status=None):
+        if j.key() == key:
+            return j
+    # ToolError text reaches the model; other exceptions are hidden from it by the SDK
+    raise ToolError(f"no job with key {key!r}; use search_jobs to find keys")
+
+
+def _age_days(j: Job) -> float | None:
+    if not j.posted_at:
+        return None
+    pa = j.posted_at if j.posted_at.tzinfo else j.posted_at.replace(tzinfo=UTC)
+    return round((datetime.now(UTC) - pa).total_seconds() / 86400, 1)
+
+
+def _note(store: Store, key: str, line: str) -> None:
+    stamp = datetime.now(UTC).strftime("%Y-%m-%d")
+    store.db.execute("UPDATE jobs SET notes = TRIM(COALESCE(notes,'') || ? ) WHERE key=?",
+                     (f"\n[{stamp}] {line}", key))
+    store.db.commit()
+
+
+# ------------------------------------------------------------------ models
+class JobSummary(BaseModel):
+    key: str
+    title: str
+    company: str
+    location: str
+    source: str
+    posted_days_ago: float | None
+    status: str
+    fit_score: int | None
+    url: str
+
+
+class JobDetail(JobSummary):
+    department: str
+    notes: str
+    description: str = Field(description="job description text, truncated to max_chars")
+    description_chars: int
+
+
+class ScanResult(BaseModel):
+    key: str
+    would_drop: bool
+    reason: str
+    flags: dict[str, list[str]] = Field(description="flag -> quoted evidence from the job description")
+    checks_run: list[str]
+
+
+class GapResult(BaseModel):
+    key: str
+    region: str
+    coverage_pct: int
+    matched: list[str]
+    missing: list[str]
+
+
+class BulletInfo(BaseModel):
+    id: str
+    section: str
+    angle: str
+    text: str
+    numbers: list[str]
+
+
+class Verdict(BaseModel):
+    ok: bool
+    problems: list[str]
+
+
+class Picked(BaseModel):
+    id: str = Field(description="project id, e.g. 'scholarlens'")
+    bullets: list[str] = Field(description="bullet ids from list_bullets, in order")
+
+
+class Built(BaseModel):
+    ok: bool
+    pdf_path: str
+    tex_path: str
+    pages: int
+    problems: list[str]
+    warnings: list[str]
+
+
+def _summary(j: Job) -> JobSummary:
+    return JobSummary(key=j.key(), title=j.title, company=j.company_name, location=j.location,
+                      source=j.source, posted_days_ago=_age_days(j), status=j.status,
+                      fit_score=j.fit_score, url=j.url)
+
+
+# ------------------------------------------------------------------ jobs
+@server.tool()
+def search_jobs(query: str = "", status: Status | None = "new", min_score: int = 0,
+                posted_within_days: float | None = None, limit: int = 20) -> list[JobSummary]:
+    """Find jobs in the local queue. `query` matches title, company, location and the
+    job description (all words must match). Results are ranked best fit first, then newest.
+    Use status=None to search every job regardless of status."""
+    # whole words at the start ("ai" finds "AI engineer", not "maintain"); a title hit
+    # outranks a description hit when no fit score separates two jobs
+    pats = [re.compile(rf"\b{re.escape(w)}", re.IGNORECASE) for w in re.split(r"\W+", query) if w]
+    hits = []
+    for rank, j in enumerate(_store().fetch(status=status, min_score=min_score)):
+        hay = f"{j.title} {j.company_name} {j.location} {j.description}"
+        if not all(p.search(hay) for p in pats):
+            continue
+        age = _age_days(j)
+        if posted_within_days is not None and (age is None or age > posted_within_days):
+            continue
+        in_title = sum(bool(p.search(j.title)) for p in pats)
+        hits.append((-(j.fit_score or 0), -in_title, rank, j))
+    hits.sort(key=lambda h: h[:3])
+    return [_summary(h[3]) for h in hits[:max(1, min(limit, 200))]]
+
+
+@server.tool()
+def get_job(key: str, max_chars: int = 6000) -> JobDetail:
+    """Full details for one job, including the job description (fetched from the
+    source and cached if it was not stored yet)."""
+    store = _store()
+    j = _job(store, key)
+    if len(j.description or "") <= 200:
+        from .tailor import fetch_jd_text
+        j.description = fetch_jd_text(j)
+        store.db.execute("UPDATE jobs SET description=? WHERE key=?", (j.description, key))
+        store.db.commit()
+    s = _summary(j)
+    return JobDetail(**s.model_dump(), department=j.department, notes=j.notes,
+                     description=j.description[:max_chars], description_chars=len(j.description))
+
+
+@server.tool()
+def scan_job(key: str) -> ScanResult:
+    """Red-flag scan of a job description with quoted evidence: no visa sponsorship,
+    citizens only, security clearance, Chinese required (HK), too many years required.
+    Uses the same rules as the pipeline's filter for the active region."""
+    cfg = _filters_cfg()
+    checks = tuple(cfg.get("jd_checks", jdscan.US_CHECKS))
+    jd = get_job(key, max_chars=10**7).description
+    res = jdscan.scan_text(jd, checks, int(cfg.get("max_required_years", 4)))
+    return ScanResult(key=key, would_drop=res["drop"], reason=res["reason"],
+                      flags=res["flags"], checks_run=list(checks))
+
+
+@server.tool()
+def keyword_gap(key: str, region: Region = "us") -> GapResult:
+    """Which technical keywords in the job description the base resume already has,
+    and which are missing. Missing keywords are candidates for bullet choices, never
+    for invented claims."""
+    jd = get_job(key, max_chars=10**7).description
+    base = BASE_RESUMES[region]
+    resume = tex_to_text(base.read_text(encoding="utf-8")) if base.exists() else ""
+    r = keywordgap.analyze(jd, resume)
+    return GapResult(key=key, region=region, coverage_pct=r["coverage_pct"],
+                     matched=r["matched"], missing=r["missing"])
+
+
+@server.tool()
+def record_fit(key: str, score: int = Field(ge=0, le=100), rationale: str = "",
+               resume_variant: str = "") -> JobSummary:
+    """Save your fit assessment for a job: a 0-100 score (100 = apply today) and a
+    one-line reason. Scores feed the queue ranking."""
+    store = _store()
+    _job(store, key)
+    store.db.execute("UPDATE jobs SET fit_score=?, resume_variant=? WHERE key=?",
+                     (str(score), resume_variant, key))
+    store.db.commit()
+    if rationale:
+        _note(store, key, f"fit {score}: {rationale}")
+    return _summary(_job(store, key))
+
+
+@server.tool()
+def update_status(key: str, status: Status, note: str = "") -> JobSummary:
+    """Move a job through the funnel: new -> shortlisted -> resume_ready -> applied ->
+    responded -> interview -> offer (or skipped / rejected). Ask the user before
+    setting 'applied' or 'referral_sent'."""
+    store = _store()
+    _job(store, key)
+    store.set_status(key, status)
+    if note:
+        _note(store, key, f"{status}: {note}")
+    return _summary(_job(store, key))
+
+
+class Tracker(BaseModel):
+    total: int
+    by_status: dict[str, int]
+    response_rate_pct: int
+    follow_ups_due: list[JobSummary] = Field(description="applied 5+ days ago with no response")
+
+
+@server.tool()
+def tracker() -> Tracker:
+    """Funnel counts, response rate, and applications that are due a follow-up."""
+    store = _store()
+    s = store.stats()
+    due = []
+    for j in store.fetch(status="applied"):
+        m = re.findall(r"\[(\d{4}-\d{2}-\d{2})\] applied", j.notes or "")
+        if m:
+            d = datetime.fromisoformat(m[-1]).replace(tzinfo=UTC)
+            if (datetime.now(UTC) - d).days >= 5:
+                due.append(_summary(j))
+    return Tracker(total=s["total"], by_status=s["by_status"],
+                   response_rate_pct=s["response_rate_pct"], follow_ups_due=due)
+
+
+@server.tool()
+async def refresh_jobs(ctx: Context) -> dict:
+    """Run the sourcing pipeline now (all configured sources, filters, red-flag scan).
+    Takes a few minutes; it reports progress. Returns the run summary."""
+    from . import pipeline
+    await ctx.report_progress(0, 1, "sourcing jobs from every configured board")
+    summary = await anyio.to_thread.run_sync(lambda: pipeline.run(ROOT))
+    await ctx.report_progress(1, 1, f"{summary.get('new', 0)} new jobs")
+    return {k: v for k, v in summary.items() if isinstance(v, (int, str, bool, list, dict))}
+
+
+# ------------------------------------------------------------------ resume
+@server.tool()
+def list_bullets(query: str = "", section: str | None = None) -> list[BulletInfo]:
+    """Approved resume bullets. Sections: cssai, premium, usf (experience) and
+    projects (scholarlens, pokersim, newsrec, fraudguard, tradepulse, urbanflow,
+    splatforge, tickforge). `query` filters by words in the id, angle or text."""
+    return [BulletInfo(id=b.id, section=b.section, angle=b.angle, text=b.text,
+                       numbers=sorted(b.numbers))
+            for b in _library().search(query, section)]
+
+
+@server.tool()
+def check_bullet(rewrite: str, source_ids: list[str]) -> Verdict:
+    """Check a reworded bullet before using it: every number must come from the
+    source bullet(s), banned wording is rejected, and it must fit about 2 lines."""
+    lib = _library()
+    try:
+        v = guard.check_rewrite(rewrite, [lib.get(i) for i in source_ids])
+    except KeyError as e:
+        return Verdict(ok=False, problems=[str(e)])
+    return Verdict(ok=v.ok, problems=v.problems)
+
+
+@server.tool()
+def build_resume(experience: dict[str, list[str]], projects: list[Picked], region: Region = "us",
+                 rewrites: dict[str, str] | None = None, job_key: str | None = None,
+                 font_size: Literal["11pt", "10.5pt", "10pt"] = "11pt") -> Built:
+    """Compile a one-page resume PDF from bullet ids.
+    experience: {"cssai": [...ids], "premium": [...], "usf": [...]} (2-3 bullets each).
+    projects: 2 projects with 2 bullets each, most relevant first.
+    rewrites: optional {bullet_id: plain-text wording} tailored to the job; checked like check_bullet.
+    If the result is not exactly 1 page, it is rejected: drop or shorten a bullet, or use 10.5pt.
+    With job_key, the PDF is saved under output/<company>_<id>/ and the job becomes 'resume_ready'."""
+    lib = _library()
+    spec = ResumeSpec(region=region, experience=experience,
+                      projects=[ProjectPick(p.id, p.bullets) for p in projects],
+                      rewrites=rewrites or {}, font_size=font_size)
+    name, out = "Aakash_Shahani_Resume", ROOT / "output" / "resumes"
+    store = None
+    if job_key:
+        store = _store()
+        j = _job(store, job_key)
+        company = re.sub(r"[^A-Za-z0-9]", "", j.company_name) or "Company"
+        out = ROOT / "output" / f"{company}_{re.sub(r'[^A-Za-z0-9]', '', j.job_id)[:16]}"
+        name = f"Aakash_Shahani_{company}_Resume"
+    res = build(lib, MASTER.read_text(encoding="utf-8"), spec, out, name=name)
+    if res.ok and store is not None:
+        store.set_status(job_key, "resume_ready")
+        _note(store, job_key, f"resume_ready: {res.pdf_path}")
+    return Built(ok=res.ok, pdf_path=res.pdf_path, tex_path=res.tex_path, pages=res.pages,
+                 problems=res.problems, warnings=res.warnings)
+
+
+# ------------------------------------------------------------------ resources
+@server.resource("jobhunt://profile", mime_type="text/markdown")
+def profile() -> str:
+    """Candidate profile: targets, constraints, experience summary."""
+    return (ROOT / "config" / "profile.md").read_text(encoding="utf-8")
+
+
+@server.resource("jobhunt://library", mime_type="text/markdown")
+def library_md() -> str:
+    """Every approved resume bullet, grouped by role and project, with ids."""
+    lib = _library()
+    lines = ["# Resume content library", ""]
+    for s in lib.sections:
+        lines += [f"## {s.name} (`{s.id}`, {s.kind})", ""]
+        for b in lib.bullets:
+            if b.section == s.id and not b.retired:
+                lines.append(f"- `{b.id}`: {b.text}")
+        lines.append("")
+    return "\n".join(lines)
+
+
+@server.resource("jobhunt://report", mime_type="text/markdown")
+def morning_report() -> str:
+    """The latest pipeline briefing (what was found, what was filtered and why)."""
+    p = ROOT / "output" / "report.md"
+    return p.read_text(encoding="utf-8") if p.exists() else "No report yet: run refresh_jobs."
+
+
+# ------------------------------------------------------------------ prompts
+@server.prompt()
+def triage(limit: int = 15) -> str:
+    """Assess today's new jobs and shortlist the ones worth applying to."""
+    return (
+        f"Triage up to {limit} new jobs. Read jobhunt://profile first. For each job from "
+        "search_jobs(status='new'): call scan_job; if it would be dropped, update_status "
+        "'skipped' with the evidence. Otherwise read get_job, judge fit for Aakash (role, level, "
+        "stack, location, language), call record_fit with a 0-100 score and a one-line reason, "
+        "and update_status 'shortlisted' for 70+. Finish with a table: company, title, score, why."
+    )
+
+
+@server.prompt()
+def tailor(job_key: str, region: Region = "us") -> str:
+    """Build a tailored one-page resume for one job, reviewed like Aakash's resume panel."""
+    return (
+        f"Tailor Aakash's resume for job {job_key} ({region.upper()} version).\n"
+        "1. get_job and keyword_gap: list the job's top 5 requirements and missing keywords.\n"
+        "2. list_bullets for cssai, premium, usf and the projects; pick 2-3 bullets per role and "
+        "2 projects with 2 bullets each that cover the requirements. Python projects by default.\n"
+        "3. Optional rewording that mirrors the job's terms: run check_bullet on each first.\n"
+        "4. build_resume with job_key. If it is not 1 page, cut the weakest bullet and rebuild.\n"
+        "5. Review it as a recruiter, a hiring manager for this role and a fact checker; fix "
+        "anything they would object to and rebuild.\n"
+        "6. Report the PDF path, 3 talking points for a phone screen, and keywords still missing."
+    )
+
+
+def main() -> None:
+    server.run()  # stdio
+
+
+if __name__ == "__main__":
+    main()

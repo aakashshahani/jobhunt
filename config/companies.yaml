@@ -1,0 +1,100 @@
+# Sources — HONG KONG profile (active since 2026-10-01).
+# The US profile (Amazon, US ATS boards, H-1B career sites) is in config/us/.
+#
+# Everything here is FREE (no Apify needed for HK).
+
+# --- JobsDB: HK's largest job board (free public API) -----------------------
+# Pulls the whole "Information & Communication Technology" category newest-first,
+# plus keyword searches across ALL categories (bank / trading / consulting tech
+# roles are often filed under Banking & Financial Services etc.).
+jobsdb:
+  enabled: true
+  classifications: ["6281"]     # 6281 = Information & Communication Technology
+  max_pages: 10                 # x100 per page; stops early once past the freshness window
+  keywords:
+    - "graduate"
+    - "trainee"
+    - "software engineer"
+    - "developer"
+    - "data engineer"
+    - "data scientist"
+    - "data analyst"
+    - "machine learning"
+    - "AI engineer"
+    - "quant"
+    - "technology analyst"
+    - "trade support"
+    - "cyber security"
+    - "cloud engineer"
+
+# --- Direct company boards with Hong Kong roles (verified 2026-10-01) ---------
+# (the location filter keeps only their HK postings)
+greenhouse:
+  # trading / quant / hedge funds
+  - janestreet
+  - imc
+  - jumptrading
+  - flowtraders
+  - dvtrading
+  - eclipsetrading
+  - towerresearchcapital
+  - squarepointcapital
+  - point72
+  - virtu
+  - worldquant
+  - optiverus
+  - wehrtyou            # Hudson River Trading
+  # crypto / fintech / tech
+  - okx
+  - bybit
+  - xendit
+  - thunes
+  - databricks
+  - mongodb
+  - agoda
+  - appier
+
+lever:
+  - lalamove
+  - animocabrands
+  - crypto              # Crypto.com
+  - binance
+  - ambergroup
+  - ninjavan
+
+ashby:
+  - airwallex
+
+# --- JobSpy: free LinkedIn + Indeed, Hong Kong ------------------------------
+jobspy:
+  enabled: true
+  sites:
+    - linkedin
+    - indeed
+  location: "Hong Kong"
+  country_indeed: "Hong Kong"
+  hours_old: 72
+  results_per_query: 40
+  linkedin_fetch_description: true
+  queries:
+    - "graduate software engineer"
+    - "junior software engineer"
+    - "software engineer"
+    - "graduate technology"
+    - "data engineer"
+    - "data analyst"
+    - "machine learning engineer"
+    - "AI engineer"
+    - "cloud engineer"
+    - "cyber security analyst"
+    - "technology analyst"
+    - "quant developer"
+
+# --- disabled for HK (US-only sources) ---------------------------------------
+amazon:
+  enabled: false
+careersites:
+  enabled: false
+apify:
+  linkedin:
+    enabled: false

@@ -1,0 +1,104 @@
+"""The content library parser and the claim guard."""
+from pathlib import Path
+
+import pytest
+
+from jobhunt import guard
+from jobhunt.library import Library, numbers_in, parse, slug, tex_to_text
+
+REAL_MASTER = Path.home() / "OneDrive" / "Desktop" / "Aakash_Master_Resume_Prompt.txt"
+
+
+def test_sections_and_ids(lib):
+    assert [s.id for s in lib.sections] == ["cssai", "premium", "usf", "scholarlens", "pokersim"]
+    assert [s.kind for s in lib.sections][:3] == ["experience"] * 3
+    ids = [b.id for b in lib.bullets]
+    assert len(ids) == len(set(ids)), "bullet ids must be unique"
+    assert "premium.automation-impact" in ids
+
+
+def test_retired_bullets_are_flagged(lib):
+    b = lib.get("premium.reliability-data-quality")
+    assert b.retired
+    assert b not in lib.search(section="premium")
+    assert b in lib.search(section="premium", include_retired=True)
+
+
+def test_search_matches_all_words(lib):
+    hits = lib.search("tally xml")
+    assert [b.id for b in hits] == ["premium.automation-impact"]
+    assert lib.search("tally kubernetes") == []
+
+
+def test_numbers_are_normalised():
+    assert numbers_in(r"\textbf{1{,}030} turns, \textbf{0.160} gain, \textbf{91\%}") == {"1030", "0.16", "91"}
+    assert numbers_in(r"\textbf{$\sim$15{,}000+} rows") == {"15000"}
+    # model names are not claims
+    assert numbers_in("GPT-4.1, Gemini 2.5 Flash, Claude Sonnet 4.6 on a T4") == set()
+    # but "the published CLAPE-SMB model" is a fine phrase
+    assert not guard.check_phrases("within 0.034 MCC of the published CLAPE-SMB model")
+
+
+def test_tex_to_text():
+    assert tex_to_text(r"cut \textbf{5$\times$} at \textbf{90\%} \& more -- done") == "cut 5x at 90% & more - done"
+
+
+def test_slug():
+    assert slug("Automation / Impact -- flagship") == "automation-impact"
+    assert slug("ML / Protein Language Models + LoRA (from the rebuild)") == "ml-protein-language-models-lora"
+
+
+def test_parse_requires_markers():
+    with pytest.raises(ValueError):
+        parse("no library here")
+
+
+@pytest.mark.parametrize("rewrite,ok", [
+    ("Built a Python service posting about 15,000 transactions a month for a 5-person finance team", True),
+    ("Built a Python service posting about 20,000 transactions a month", False),     # changed number
+    ("Built a Python service with 99.9% uptime posting 15,000 transactions", False),  # new number
+    ("Built a service replacing a 5-person finance team", False),                     # banned wording
+])
+def test_guard_numbers_and_wording(lib, rewrite, ok):
+    v = guard.check_rewrite(rewrite, [lib.get("premium.automation-impact")])
+    assert v.ok is ok, v.problems
+
+
+def test_guard_allows_numbers_from_any_merged_source(lib):
+    a, b = lib.get("cssai.industry-llm-eval-pipeline"), lib.get("cssai.industry-model-result-rigor")
+    text = "Benchmarked 3 LLMs against 6 baselines across 2 tasks, reaching 0.79 macro-F1"
+    assert not guard.check_rewrite(text, [a]).ok
+    assert guard.check_rewrite(text, [a, b]).ok
+
+
+def test_guard_rejects_retired_sources(lib):
+    v = guard.check_rewrite("Hardened the pipeline against messy data", [lib.get("premium.reliability-data-quality")])
+    assert not v.ok and any("retired" in p for p in v.problems)
+
+
+@pytest.mark.parametrize("text", [
+    "paper published in Computers in Human Behavior",
+    "Hong Kong Permanent Resident",
+    "within reach of the human ceiling",
+    "re-scored on a leakage-free split",
+    "AI/ML Engineer, CSSAI Lab",
+    "built it — fast",
+])
+def test_banned_phrases(text):
+    assert guard.check_phrases(text)
+
+
+def test_guard_rejects_overlong_bullets(lib):
+    v = guard.check_rewrite("word " * 80, [lib.get("premium.automation-impact")])
+    assert any("too long" in p for p in v.problems)
+
+
+@pytest.mark.skipif(not REAL_MASTER.exists(), reason="the real master prompt lives on Aakash's machine")
+def test_real_library_parses_cleanly():
+    real = Library.load(REAL_MASTER)
+    assert {"cssai", "premium", "usf", "scholarlens", "pokersim", "tickforge"} <= {s.id for s in real.sections}
+    assert len(real.bullets) > 60
+    assert len({b.id for b in real.bullets}) == len(real.bullets)
+    # the bullets the fact checker retired stay retired
+    assert real.get("premium.reliability-data-quality").retired
+    assert real.get("usf.deployment-serving").retired

@@ -1,0 +1,179 @@
+"""End-to-end: source -> dedupe -> filter -> sponsorship -> store -> export."""
+from __future__ import annotations
+
+import logging
+import os
+import re
+from pathlib import Path
+
+import yaml
+
+from . import ats, bigtech, careersites, filters, jdscan, jobsdb, jobspy_source, report, score, sheets
+from . import sponsorship as spons
+from .apify_source import ApifySource
+from .models import Job
+from .store import _COLS, Store
+
+log = logging.getLogger("jobhunt.pipeline")
+
+
+def _load_yaml(p: Path) -> dict:
+    return yaml.safe_load(p.read_text(encoding="utf-8")) or {}
+
+
+def _dedupe(jobs: list[Job]) -> list[Job]:
+    seen, out = set(), []
+    for j in jobs:
+        if j.key() in seen:
+            continue
+        seen.add(j.key())
+        out.append(j)
+    return out
+
+
+# prefer direct-apply sources (ATS boards + company APIs) over aggregators
+# (LinkedIn/Indeed) when the same job appears twice. Direct = pref >= 3.
+_SRC_PREF = {"greenhouse": 3, "lever": 3, "ashby": 3, "amazon": 3, "careersite": 3, "jobsdb": 2,
+             "apify:linkedin": 1, "apify:indeed": 1,
+             "jobspy:linkedin": 1, "jobspy:indeed": 1, "jobspy:google": 1}
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
+
+
+def _dedupe_cross_source(jobs: list[Job]) -> list[Job]:
+    """Drop ONLY aggregator (LinkedIn/Indeed) postings that duplicate a
+    direct-board (Greenhouse/Lever/Ashby) posting of the same company+title.
+    Distinct direct postings (e.g. same title in different cities) are all kept.
+    """
+    direct = {(_norm(j.company_name), _norm(j.title))
+              for j in jobs if _SRC_PREF.get(j.source, 0) >= 3}
+    out, seen = [], set(direct)
+    # non-direct sources, best first (JobsDB > LinkedIn/Indeed): the same job
+    # cross-posted on several boards is kept once
+    for j in sorted(jobs, key=lambda x: -_SRC_PREF.get(x.source, 0)):
+        k = (_norm(j.company_name), _norm(j.title))
+        if _SRC_PREF.get(j.source, 0) < 3:
+            if k in seen:
+                continue  # duplicate of a direct posting or of another board's copy
+            seen.add(k)
+        out.append(j)
+    return out
+
+
+def run(root: str | Path = ".", drop_non_sponsors: bool = False) -> dict:
+    root = Path(root)
+    companies = _load_yaml(root / "config" / "companies.yaml")
+    fcfg = _load_yaml(root / "config" / "filters.yaml")
+
+    # 1. SOURCE ------------------------------------------------------------
+    jobs = ats.fetch_all(companies)
+    log.info("ATS boards: %d raw jobs", len(jobs))
+
+    # 1a. Big-tech direct APIs (Amazon etc. — not on Greenhouse/Lever/Ashby) --
+    bt = bigtech.fetch_all(companies)
+    if bt:
+        log.info("Big-tech direct (Amazon/...): %d jobs", len(bt))
+        jobs.extend(bt)
+
+    token = os.environ.get("APIFY_TOKEN", "").strip()
+    ap_cfg = companies.get("apify", {}) or {}
+    if token:
+        src = ApifySource(token)
+        li = ap_cfg.get("linkedin", {})
+        if li.get("enabled"):
+            got = src.fetch_linkedin(li)
+            log.info("Apify LinkedIn: %d jobs", len(got))
+            jobs.extend(got)
+    else:
+        log.warning("APIFY_TOKEN not set -> Apify sources (career sites, LinkedIn) skipped")
+
+    # 1a'. Company career sites for the top H-1B sponsors (fantastic.jobs) ---
+    cs_cfg = companies.get("careersites", {}) or {}
+    if token and cs_cfg.get("enabled"):
+        got = careersites.fetch(cs_cfg, root, token)
+        log.info("Career sites (top H-1B sponsors): %d jobs", len(got))
+        jobs.extend(got)
+
+    # 1a''. JobsDB Hong Kong (free public API) -----------------------------
+    jd_cfg = companies.get("jobsdb", {}) or {}
+    if jd_cfg.get("enabled"):
+        got = jobsdb.fetch(jd_cfg, fcfg.get("max_age_days", 2))
+        log.info("JobsDB HK: %d jobs", len(got))
+        jobs.extend(got)
+
+    # 1b. JobSpy (free Indeed + Google) ------------------------------------
+    js_cfg = companies.get("jobspy", {}) or {}
+    if js_cfg.get("enabled"):
+        got = jobspy_source.fetch(js_cfg)
+        log.info("JobSpy (Indeed/Google): %d jobs", len(got))
+        jobs.extend(got)
+
+    # 2. DEDUPE + FILTER ---------------------------------------------------
+    jobs = _dedupe(jobs)
+    before_x = len(jobs)
+    jobs = _dedupe_cross_source(jobs)
+    log.info("after dedupe: %d (cross-source collapsed %d)", len(jobs), before_x - len(jobs))
+    kept, drops, dropped_details = filters.apply_filters(jobs, fcfg)
+    log.info("after filters: %d kept | drops: %s", len(kept), drops)
+
+    # 3. SPONSORSHIP -------------------------------------------------------
+    # (US only: H-1B history. In HK the user has right of abode -> skipped.)
+    sp = spons.Sponsorship(root / "data" / "h1b_employers.txt" if fcfg.get("check_h1b", True) else None,
+                           root / "config" / "known_sponsors.txt" if fcfg.get("check_h1b", True) else None)
+    dropped_ns = 0
+    if fcfg.get("check_h1b", True):
+        kept, dropped_ns, spons_dropped = spons.enrich(kept, sp, drop_unknown=drop_non_sponsors)
+        log.info("after sponsorship: %d kept (dropped %d unknowns; strict=%s)",
+                 len(kept), dropped_ns, drop_non_sponsors)
+        dropped_details += spons_dropped
+
+    # 3b. JD RED-FLAG SCAN (no-sponsorship / citizen-only / clearance / YOE) --
+    kept, jd_dropped, jd_details = jdscan.enrich(kept, fcfg.get("scan_jd", True), cfg=fcfg)
+    log.info("after JD scan: %d kept (dropped %d red-flags)", len(kept), jd_dropped)
+    dropped_details += jd_details
+
+    # 4. SCORE (LLM fit) ---------------------------------------------------
+    score.score_jobs(kept, root / "config" / "profile.md")
+
+    # 5. STORE + EXPORT ----------------------------------------------------
+    store = Store(root / "data" / "jobs.db")
+    new = store.upsert(kept)
+    out_csv = root / "data" / "queue.csv"
+    total = store.export_csv(out_csv)
+    log.info("stored: %d new | %d total in db | exported %d rows -> %s",
+             new, total, total, out_csv)
+
+    # 6. SHEET SYNC (optional) --------------------------------------------
+    if sheets.available():
+        try:
+            sheets.sync(_COLS, store.all_rows())
+        except Exception as e:  # noqa: BLE001
+            log.warning("sheet sync failed: %s", e)
+
+    # 7. PURGE stale/invalid untouched rows + write the morning briefing ---
+    purged = store.purge(fcfg)
+    if purged:
+        log.info("purged %d stale/invalid 'new' rows", purged)
+
+    summary = {
+        "raw": len(jobs), "kept": len(kept), "new": new,
+        "drops": drops, "dropped_non_sponsors": dropped_ns,
+        "dropped_jd_redflags": jd_dropped,
+        "sponsorship_loaded": sp.loaded, "region": fcfg.get("region", "us"),
+        "failed_sources": list(ats.FAILED) + (["jobsdb (bot challenge)"] if jobsdb.BLOCKED else []),
+        "strict": drop_non_sponsors,
+        "csv": str(out_csv),
+    }
+    if fcfg.get("region") == "hk" and (root / "config" / "hk_programmes.yaml").exists():
+        import runpy
+        try:  # refresh graduate-programme deadline countdowns
+            runpy.run_path(str(root / "scripts" / "hk_programmes.py"))["main"]()
+        except Exception as e:  # noqa: BLE001
+            log.warning("hk_programmes render failed: %s", e)
+    report_path = report.generate(root, summary)
+    summary["filtered_report"] = report.generate_filtered(root, dropped_details, drops)
+    log.info("wrote briefing -> %s | audit -> %s", report_path, summary["filtered_report"])
+    summary["report"] = report_path
+    return summary

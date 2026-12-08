@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "jobhunt"
+version = "2.0.0"
+description = "Job sourcing pipeline plus an MCP server that lets Claude search, triage and tailor applications"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.31",
+    "PyYAML>=6.0",
+    "rapidfuzz>=3.6",
+    "python-dateutil>=2.8",
+    "mcp>=2.3",
+    "anyio>=4",
+    "pydantic>=2.7",
+]
+
+[project.optional-dependencies]
+sources = ["python-jobspy>=1.1.80", "apify-client>=1.7", "openpyxl>=3.1"]
+sheets = ["gspread>=6.0", "google-auth>=2.30"]
+llm = ["anthropic>=0.40"]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+jobhunt-mcp = "jobhunt.mcp_server:main"
+
+[tool.setuptools]
+packages = ["jobhunt", "jobhunt.ats"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E501", "B008", "E702", "E741", "B905"]  # long regex/data lines; Field() defaults in tool signatures; terse one-off scripts

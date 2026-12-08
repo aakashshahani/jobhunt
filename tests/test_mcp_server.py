@@ -1,0 +1,119 @@
+"""The MCP server, driven the way Claude drives it: through an MCP client session."""
+import anyio
+import pytest
+from mcp.client.client import Client
+
+from jobhunt import mcp_server
+
+from .conftest import SAMPLE_MASTER
+
+
+@pytest.fixture
+def server(jobhunt_root, monkeypatch):
+    monkeypatch.setattr(mcp_server, "ROOT", jobhunt_root)
+    monkeypatch.setattr(mcp_server, "MASTER", SAMPLE_MASTER)
+    monkeypatch.setattr(mcp_server, "BASE_RESUMES", {"us": SAMPLE_MASTER, "hk": SAMPLE_MASTER})
+    return mcp_server.server
+
+
+def call(server, name, args=None):
+    async def go():
+        async with Client(server) as c:
+            return await c.call_tool(name, args or {})
+    return anyio.run(go)
+
+
+def result(r):
+    assert not r.is_error, r.content[0].text
+    sc = r.structured_content
+    return sc["result"] if set(sc) == {"result"} else sc
+
+
+def test_lists_tools_resources_prompts(server):
+    async def go():
+        async with Client(server) as c:
+            tools = {t.name for t in (await c.list_tools()).tools}
+            res = {str(r.uri) for r in (await c.list_resources()).resources}
+            prompts = {p.name for p in (await c.list_prompts()).prompts}
+            return tools, res, prompts
+    tools, res, prompts = anyio.run(go)
+    assert {"search_jobs", "get_job", "scan_job", "record_fit", "build_resume", "check_bullet"} <= tools
+    assert res == {"jobhunt://profile", "jobhunt://library", "jobhunt://report"}
+    assert prompts == {"triage", "tailor"}
+
+
+def test_search_filters_and_ranks(server):
+    jobs = result(call(server, "search_jobs", {"query": "python llm"}))
+    assert [j["company"] for j in jobs] == ["Alpha Labs"]
+    recent = result(call(server, "search_jobs", {"posted_within_days": 3}))
+    assert "Old Co" not in {j["company"] for j in recent}
+    assert len(result(call(server, "search_jobs", {"limit": 2}))) == 2
+
+
+def test_scan_uses_region_rules_with_evidence(server):
+    jobs = {j["company"]: j["key"] for j in result(call(server, "search_jobs", {"limit": 50}))}
+    bank = result(call(server, "scan_job", {"key": jobs["Beta Bank"]}))
+    assert bank["would_drop"] and bank["reason"] == "language_required"
+    assert "Cantonese" in bank["flags"]["language_required"][0]
+    senior = result(call(server, "scan_job", {"key": jobs["Gamma"]}))
+    assert senior["reason"] == "too_senior"
+    assert not result(call(server, "scan_job", {"key": jobs["Alpha Labs"]}))["would_drop"]
+
+
+def test_fit_status_and_tracker_round_trip(server):
+    key = result(call(server, "search_jobs", {"query": "alpha"}))[0]["key"]
+    j = result(call(server, "record_fit", {"key": key, "score": 88, "rationale": "LLM agents in Python"}))
+    assert j["fit_score"] == 88
+    assert call(server, "record_fit", {"key": key, "score": 140}).is_error
+    j = result(call(server, "update_status", {"key": key, "status": "shortlisted", "note": "apply this week"}))
+    assert j["status"] == "shortlisted"
+    detail = result(call(server, "get_job", {"key": key}))
+    assert "fit 88: LLM agents in Python" in detail["notes"] and "shortlisted: apply this week" in detail["notes"]
+    t = result(call(server, "tracker"))
+    assert t["by_status"]["shortlisted"] == 1
+    assert call(server, "update_status", {"key": key, "status": "hired!"}).is_error
+
+
+def test_unknown_job_is_a_clear_error(server):
+    r = call(server, "get_job", {"key": "nope:nope:1"})
+    assert r.is_error and "search_jobs" in r.content[0].text
+
+
+def test_bullets_and_guard_tools(server):
+    ids = [b["id"] for b in result(call(server, "list_bullets", {"section": "premium"}))]
+    assert "premium.automation-impact" in ids and "premium.reliability-data-quality" not in ids
+    bad = result(call(server, "check_bullet", {"rewrite": "Posted 20,000 transactions",
+                                               "source_ids": ["premium.automation-impact"]}))
+    assert not bad["ok"] and "20000" in bad["problems"][0]
+    unknown = result(call(server, "check_bullet", {"rewrite": "x", "source_ids": ["nope.nope"]}))
+    assert not unknown["ok"]
+
+
+def test_build_resume_rejects_bad_specs_without_compiling(server):
+    out = result(call(server, "build_resume", {
+        "experience": {"cssai": ["cssai.industry-llm-eval-pipeline"]},
+        "projects": [{"id": "scholarlens", "bullets": ["scholarlens.technical-depth"]}],
+        "rewrites": {"cssai.industry-llm-eval-pipeline": "Benchmarked 9 LLMs"},
+    }))
+    assert not out["ok"]
+    assert any("number 9" in p for p in out["problems"])
+    assert any("no bullets chosen for premium" in p for p in out["problems"])
+
+
+def test_resources_and_prompts_render(server):
+    async def go():
+        async with Client(server) as c:
+            lib = (await c.read_resource("jobhunt://library")).contents[0].text
+            rep = (await c.read_resource("jobhunt://report")).contents[0].text
+            tailor = (await c.get_prompt("tailor", {"job_key": "k", "region": "hk"})).messages[0].content.text
+            return lib, rep, tailor
+    lib, rep, tailor = anyio.run(go)
+    assert "`premium.automation-impact`" in lib and "reliability-data-quality" not in lib
+    assert "refresh_jobs" in rep
+    assert "HK version" in tailor and "check_bullet" in tailor
+
+
+def test_search_matches_whole_words(server):
+    # "ai" must not match "maintain" or "detail"; it should match "AI Engineer"
+    hits = result(call(server, "search_jobs", {"query": "ai"}))
+    assert [j["company"] for j in hits] == ["Alpha Labs"]

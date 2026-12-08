@@ -1,0 +1,73 @@
+"""Resume assembly from bullet ids, and (when LaTeX is installed) compilation."""
+import pytest
+
+from jobhunt.resume import ProjectPick, ResumeSpec, assemble, ats_check, build, pdflatex_path, plain_to_tex
+
+GOOD = dict(
+    experience={"cssai": ["cssai.industry-llm-eval-pipeline"],
+                "premium": ["premium.automation-impact"],
+                "usf": ["usf.ml-deep-learning"]},
+    projects=[ProjectPick("pokersim", ["pokersim.ai-agents-tool-calling"]),
+              ProjectPick("scholarlens", ["scholarlens.technical-depth"])],
+)
+
+
+def test_us_and_hk_headers(lib, master_text):
+    us, p1 = assemble(lib, master_text, ResumeSpec(region="us", **GOOD))
+    hk, p2 = assemble(lib, master_text, ResumeSpec(region="hk", **GOOD))
+    assert not p1 and not p2
+    assert "Right to work in HK" not in us and "Right to work in HK" in hk
+    assert "(WhatsApp)" not in us and "(WhatsApp)" in hk
+    assert "Spoken Languages" not in us and "Spoken Languages" in hk
+    assert "Relevant Coursework" in us and "Relevant Coursework" not in hk
+
+
+def test_chosen_bullets_and_project_order(lib, master_text):
+    tex, problems = assemble(lib, master_text, ResumeSpec(**GOOD))
+    assert not problems
+    assert "BULLET_" not in tex
+    assert lib.get("premium.automation-impact").tex in tex
+    projects = tex[tex.index("\\section{Projects}"):]
+    assert projects.index("PokerSim") < projects.index("ScholarLens"), "projects follow the spec's order"
+    assert "TradePulse" not in projects, "unchosen projects are removed"
+
+
+def test_problems_are_reported(lib, master_text):
+    spec = ResumeSpec(experience={"cssai": ["cssai.nope"], "premium": ["premium.reliability-data-quality"]},
+                      projects=[ProjectPick("scholarlens", ["pokersim.ai-agents-tool-calling"]),
+                                ProjectPick("ghost", [])])
+    _, problems = assemble(lib, master_text, spec)
+    joined = "\n".join(problems)
+    assert "cssai.nope" in joined
+    assert "retired" in joined
+    assert "no bullets chosen for usf" in joined
+    assert "does not belong to project scholarlens" in joined
+    assert "'ghost'" in joined
+
+
+def test_rewrites_are_guarded(lib, master_text):
+    spec = ResumeSpec(**GOOD, rewrites={"premium.automation-impact": "Posted 20,000 transactions a month"})
+    _, problems = assemble(lib, master_text, spec)
+    assert any("20000" in p for p in problems)
+
+
+def test_plain_to_tex_escapes_and_bolds():
+    out = plain_to_tex("Cut p50 from 64 ms to 2.3 ms (28x) for 15,000 users, 91% coverage & $0 cost")
+    assert r"\textbf{15{,}000}" in out and r"\textbf{91\%}" in out and r"\textbf{28x}" in out
+    assert r"\&" in out and r"\$" in out
+
+
+def test_ats_check_flags_missing_contact():
+    warns = ats_check("EDUCATION\nTECHNICAL SKILLS\nEXPERIENCE\nPROJECTS\n", "hk")
+    assert any("aakashshahani76@gmail.com" in w for w in warns)
+    assert any("Right to work" in w for w in warns)
+    assert ats_check("", "us") == ["pdftotext not found: text layer not checked"]
+
+
+@pytest.mark.skipif(pdflatex_path() is None, reason="needs pdflatex")
+def test_build_compiles_to_one_page(lib, master_text, tmp_path):
+    res = build(lib, master_text, ResumeSpec(**GOOD), tmp_path, name="t")
+    assert res.ok, res.problems
+    assert res.pages == 1
+    assert (tmp_path / "t.pdf").exists()
+    assert not list(tmp_path.glob("t.aux"))
