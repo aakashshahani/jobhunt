@@ -13,7 +13,7 @@ from pathlib import Path
 
 from .store import Store
 
-_SITE = {"jobsdb": "JobsDB", "jobspy:linkedin": "LinkedIn", "jobspy:indeed": "Indeed",
+_SITE = {"jobsdb": "JobsDB", "jobspy:seek": "JobsDB", "jobspy:linkedin": "LinkedIn", "jobspy:indeed": "Indeed",
          "greenhouse": "Greenhouse", "lever": "Lever", "ashby": "Ashby",
          "apify:linkedin": "LinkedIn", "apify:indeed": "Indeed"}
 

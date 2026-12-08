@@ -17,7 +17,19 @@ jd_checks: [language_required, too_senior]
 max_required_years: 2
 
 # blank-location postings are trusted only from HK-only sources
-hk_only_sources: [jobsdb]
+hk_only_sources: [jobsdb, "jobspy:seek"]
+
+# New-grad titles that contain a "senior" word (architect, lead...) but are entry roles.
+# Checked before exclude_title_terms. (MongoDB's Associate Solutions Architect and
+# Consulting Engineer are forward deployed-style new-grad roles.)
+allow_title_terms:
+  - "associate solutions architect"
+  - "associate solution architect"
+  - "solutions architect graduate"
+  - "graduate solutions architect"
+  - "associate consulting engineer"
+  - "consulting engineer"
+  - "forward deployed"
 
 # Level filter: drop titles containing any senior signal.
 exclude_title_terms:
@@ -176,6 +188,9 @@ role_title_terms:
   # --- tech-adjacent hybrids (trading firms / banks / SaaS) ---
   - "solutions engineer"
   - "solution engineer"
+  - "consulting engineer"
+  - "solutions architect"
+  - "solution architect"
   - "sales engineer"
   - "implementation"
   - "integration engineer"
@@ -201,6 +216,15 @@ role_title_terms:
 
 # Titles that hit a role keyword but are NOT tech careers -> drop.
 exclude_role_terms:
+  # other engineering fields that "graduate engineer" lets in
+  - "civil"
+  - "structural"
+  - "geotechnical"
+  - "mechanical"
+  - "electrical engineer"
+  - "building services"
+  - "surveyor"
+  - "chem lab"
   - copywriter
   - recruiter
   - "talent acquisition"

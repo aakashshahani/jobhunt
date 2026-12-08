@@ -33,7 +33,7 @@ def test_chosen_bullets_and_project_order(lib, master_text):
 
 
 def test_problems_are_reported(lib, master_text):
-    spec = ResumeSpec(experience={"cssai": ["cssai.nope"], "premium": ["premium.reliability-data-quality"]},
+    spec = ResumeSpec(experience={"cssai": ["cssai.nope"], "premium": ["premium.reliability-data-quality"], "usf": []},
                       projects=[ProjectPick("scholarlens", ["pokersim.ai-agents-tool-calling"]),
                                 ProjectPick("ghost", [])])
     _, problems = assemble(lib, master_text, spec)
@@ -91,6 +91,39 @@ def test_long_file_names_still_report_pages(lib, master_text, tmp_path):
 
 
 def test_versions_in_names_are_not_bolded():
-    out = plain_to_tex("took GPT-4.1 to 0.79 with a 650M-parameter ESM-2 on a T4")
-    assert "GPT-4.1" in out and "ESM-2" in out and "T4" in out
+    out = plain_to_tex("took GPT-4.1 to 0.79 with a 650M-parameter ESM-2 on a T4 in C++20")
+    assert "GPT-4.1" in out and "ESM-2" in out and "T4" in out and "C++20" in out
     assert r"\textbf{0.79}" in out and r"\textbf{650M}" in out
+
+
+def test_a_role_left_out_is_removed(lib, master_text):
+    spec = ResumeSpec(region="hk", experience={"cssai": ["cssai.industry-llm-eval-pipeline"],
+                                               "usf": ["usf.ml-deep-learning"]},
+                      projects=GOOD["projects"])
+    tex, problems = assemble(lib, master_text, spec)
+    assert not problems, problems
+    assert "Premium Toys" not in tex and "Software Engineering Intern" not in tex
+    assert "Machine Learning Research Intern" in tex and "AI/ML Engineer" in tex
+
+
+def test_unlinked_projects_show_no_link(lib, master_text):
+    spec = ResumeSpec(**GOOD, unlinked=["scholarlens"])
+    tex, problems = assemble(lib, master_text, spec)
+    assert not problems
+    projects = tex[tex.index("\\section{Projects}"):]
+    assert "github.com/aakashshahani/ScholarLens" not in projects
+    assert "github.com/aakashshahani/pokersim" in projects
+
+
+@pytest.mark.parametrize("text", ["Ranked in the top-1% of 200 teams", "cut 30 % of calls", "100% coverage and 5% error", "% of jobs"])
+def test_every_percent_is_escaped(text):
+    import re as _re
+    out = plain_to_tex(text)
+    assert not _re.search(r"(?<!\\)%", out), out
+
+
+def test_merges_stay_within_one_section(lib, master_text):
+    spec = ResumeSpec(**GOOD, rewrites={"premium.automation-impact": "Built a service; 42 pairs"},
+                      merged_from={"premium.automation-impact": ["scholarlens.technical-depth"]})
+    _, problems = assemble(lib, master_text, spec)
+    assert any("another section" in p for p in problems)

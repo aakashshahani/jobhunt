@@ -107,3 +107,21 @@ def test_real_library_parses_cleanly():
 @pytest.mark.parametrize("n,ok", [("0.79", True), ("0.8", True), ("0.80", False), ("0.788", True), ("0.78", False), ("20000", False)])
 def test_rounded_numbers_need_a_more_precise_source(n, ok):
     assert guard.supported(n, {"0.788", "15000"}) is ok
+
+
+@pytest.mark.parametrize("rewrite", [
+    "Served 1 million users",                 # 0.79 must not round to 1
+    "Scaled to 0.79 million requests a day",  # a magnitude makes it a new number
+    "Doubled throughput for thousands of users",
+    "Cut latency fifteen-fold to 15k SKUs",
+])
+def test_guard_blocks_disguised_numbers(rewrite):
+    from jobhunt.library import Bullet
+    src = Bullet("x.y", "x", "angle", "", r"reached \textbf{0.79} macro-F1 / \textbf{0.81} accuracy")
+    assert not guard.check_rewrite(rewrite, [src]).ok
+
+
+def test_magnitudes_and_word_multipliers_are_read():
+    assert numbers_in("15k SKUs and 5 million rows") == {"15000", "5000000"}
+    assert numbers_in("tripled recall") == {"3"}
+    assert numbers_in("p50 64ms to 2.3ms, 28x") == {"64", "2.3", "28"}

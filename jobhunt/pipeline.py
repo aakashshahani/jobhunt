@@ -34,6 +34,7 @@ def _dedupe(jobs: list[Job]) -> list[Job]:
 # prefer direct-apply sources (ATS boards + company APIs) over aggregators
 # (LinkedIn/Indeed) when the same job appears twice. Direct = pref >= 3.
 _SRC_PREF = {"greenhouse": 3, "lever": 3, "ashby": 3, "amazon": 3, "careersite": 3, "jobsdb": 2,
+             "jobspy:seek": 2,  # JobsDB through SEEK: ships the job description, so beats LinkedIn
              "apify:linkedin": 1, "apify:indeed": 1,
              "jobspy:linkedin": 1, "jobspy:indeed": 1, "jobspy:google": 1}
 
@@ -47,13 +48,15 @@ def _dedupe_cross_source(jobs: list[Job]) -> list[Job]:
     direct-board (Greenhouse/Lever/Ashby) posting of the same company+title.
     Distinct direct postings (e.g. same title in different cities) are all kept.
     """
-    direct = {(_norm(j.company_name), _norm(j.title))
-              for j in jobs if _SRC_PREF.get(j.source, 0) >= 3}
+    # the key includes the city: a Singapore posting must not swallow the Hong Kong copy
+    def key(j: Job) -> tuple:
+        return (_norm(j.company_name), _norm(j.title), _norm(j.location).split(" ")[0] if j.location else "")
+    direct = {key(j) for j in jobs if _SRC_PREF.get(j.source, 0) >= 3}
     out, seen = [], set(direct)
     # non-direct sources, best first (JobsDB > LinkedIn/Indeed): the same job
     # cross-posted on several boards is kept once
     for j in sorted(jobs, key=lambda x: -_SRC_PREF.get(x.source, 0)):
-        k = (_norm(j.company_name), _norm(j.title))
+        k = key(j)
         if _SRC_PREF.get(j.source, 0) < 3:
             if k in seen:
                 continue  # duplicate of a direct posting or of another board's copy
@@ -113,11 +116,13 @@ def run(root: str | Path = ".", drop_non_sponsors: bool = False) -> dict:
 
     # 2. DEDUPE + FILTER ---------------------------------------------------
     jobs = _dedupe(jobs)
-    before_x = len(jobs)
-    jobs = _dedupe_cross_source(jobs)
-    log.info("after dedupe: %d (cross-source collapsed %d)", len(jobs), before_x - len(jobs))
+    # filter first, then collapse cross-posts, so a copy that fails the location or
+    # level filter can never knock out the copy that passes
     kept, drops, dropped_details = filters.apply_filters(jobs, fcfg)
-    log.info("after filters: %d kept | drops: %s", len(kept), drops)
+    before_x = len(kept)
+    kept = _dedupe_cross_source(kept)
+    log.info("after filters: %d kept (cross-source collapsed %d) | drops: %s",
+             len(kept), before_x - len(kept), drops)
 
     # 3. SPONSORSHIP -------------------------------------------------------
     # (US only: H-1B history. Regions where the candidate needs no visa set check_h1b: false.)
@@ -135,7 +140,11 @@ def run(root: str | Path = ".", drop_non_sponsors: bool = False) -> dict:
     log.info("after JD scan: %d kept (dropped %d red-flags)", len(kept), jd_dropped)
     dropped_details += jd_details
 
-    # 4. SCORE (LLM fit) ---------------------------------------------------
+    # 4. SCORE -------------------------------------------------------------
+    # free pre-ranking for every kept job; the paid scorer only runs with an API key
+    resume_text = score.default_resume_text(fcfg.get("region", "us"))
+    for j in kept:
+        j.prescore = score.prescore(j, resume_text)
     score.score_jobs(kept, root / "config" / "profile.md")
 
     # 5. STORE + EXPORT ----------------------------------------------------

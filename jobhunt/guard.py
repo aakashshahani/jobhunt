@@ -51,7 +51,12 @@ def supported(n: str, allowed: set[str]) -> bool:
     if n in allowed:
         return True
     places = _decimals(n)
-    return any(_decimals(s) > places and round(float(s), places) == float(n) for s in allowed)
+    # rounding must keep at least one decimal and stay within 2%: 0.788 -> 0.79 is fine,
+    # 0.79 -> 1 (which would let "1 million users" through) is not
+    if places == 0:
+        return False
+    return any(_decimals(s) > places and round(float(s), places) == float(n)
+               and abs(float(s) - float(n)) <= 0.02 * abs(float(s)) for s in allowed)
 
 
 def check_numbers(rewrite: str, sources: list[Bullet]) -> list[str]:

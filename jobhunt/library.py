@@ -84,15 +84,40 @@ def numbers_in(tex: str) -> set[str]:
     # model and hardware names carry version numbers that are not claims
     plain = re.sub(r"(?i)\b(?:gpt|claude|gemini|sonnet|opus|haiku|llama|mistral|esm)[- ]?\d[\w.]*", " ", plain)
     plain = re.sub(r"\bT4\b", " ", plain)
+    # multipliers written as words are numbers too ("doubled" is a 2x claim)
+    for word, n in _MULTIPLIERS.items():
+        plain = re.sub(rf"(?i)\b{word}\b", f" {n}x ", plain)
+    for word, n in _NUMBER_WORDS.items():
+        plain = re.sub(rf"(?i)\b{word}\b", f" {n} ", plain)
     found = set()
-    for m in _NUM.finditer(plain):
-        n = m.group(0).lstrip("+-").replace(",", "")
+    for m in _NUM_UNIT.finditer(plain):
+        n = m.group("n").lstrip("+-").replace(",", "")
         if not n:
             continue
-        if "." in n:
-            n = n.rstrip("0").rstrip(".") or "0"
-        found.add(n)
+        value = float(n) * _MAGNITUDE.get((m.group("mag") or "").lower(), 1)
+        # a magnitude makes it a different number: "15k" is 15000, never 15
+        found.add(_canon(value) if m.group("mag") else _canon_str(n))
     return found
+
+
+def _canon_str(n: str) -> str:
+    if "." in n:
+        n = n.rstrip("0").rstrip(".") or "0"
+    return n
+
+
+def _canon(v: float) -> str:
+    return str(int(v)) if v == int(v) else _canon_str(f"{v:.6f}")
+
+
+_MAGNITUDE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "mn": 1e6, "b": 1e9, "billion": 1e9}
+_NUM_UNIT = re.compile(r"(?<![\w.])(?P<n>[+-]?\d+(?:[.,]\d+)*)"
+                       r"(?:\s?(?P<mag>k|K|M|B|mn|thousand|million|billion)(?![A-Za-z]))?")
+_MULTIPLIERS = {"doubled": 2, "doubles": 2, "twice": 2, "tripled": 3, "triples": 3, "quadrupled": 4,
+                "halved": 2, "tenfold": 10}
+_NUMBER_WORDS = {w: i for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve".split())}
+_NUMBER_WORDS.update({"twenty": 20, "thirty": 30, "fifty": 50, "hundred": 100, "dozen": 12})
 
 
 def _section_for(header: str) -> Section | None:

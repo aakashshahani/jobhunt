@@ -116,9 +116,19 @@ _HK_MARKERS = (
 )
 
 
+# district names that also exist elsewhere: only trust them when no other country is named
+_FOREIGN = (" uk", "united kingdom", "england", "scotland", "london", "singapore", "australia", "china",
+            "shenzhen", "shanghai", "beijing", "guangzhou", "macau", "taiwan", "japan", "india", "usa",
+            "united states", "canada", "germany", "france")
+
+
 def is_hk(job: Job, cfg: dict) -> bool:
     s = _norm(job.location)
-    if any(m in s for m in _HK_MARKERS) or s.strip() == "hk":
+    if "hong kong" in s or s.strip() == "hk" or " hksar" in s:
+        return True
+    if any(f in s for f in _FOREIGN):  # "Aberdeen, United Kingdom", "Cambridge Science Park, UK"
+        return False
+    if any(m in s for m in _HK_MARKERS):
         return True
     # blank location: only trust it from HK-only sources (JobsDB, HK searches)
     return not s.strip() and job.source in cfg.get("hk_only_sources", ["jobsdb"])
@@ -132,6 +142,8 @@ def location_ok(job: Job, cfg: dict) -> bool:
 
 def title_ok_level(title: str, cfg: dict) -> bool:
     t = _norm(title)
+    if any(term in t for term in cfg.get("allow_title_terms", [])):
+        return True
     if _MID_LEVEL.search(t):
         return False
     return not any(term in t for term in cfg.get("exclude_title_terms", []))

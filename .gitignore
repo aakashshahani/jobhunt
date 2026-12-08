@@ -9,7 +9,8 @@ config/hk_programmes.yaml
 data/jobs.db
 data/queue.csv
 data/us/
-data/*.bak
+data/*.bak*
+data/*.db*
 output/
 
 # python

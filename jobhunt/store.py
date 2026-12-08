@@ -14,7 +14,7 @@ _COLS = [
     "fit_score", "resume_variant", "status", "notes", "first_seen",
 ]
 # stored in the db but kept out of CSV / Google Sheet exports (too long)
-_EXTRA = ["description"]
+_EXTRA = ["description", "prescore"]
 _ALL = _COLS + _EXTRA
 
 
@@ -25,7 +25,8 @@ def _utc_key(j: Job) -> float:
 def rank_key(j: Job):
     """Queue order: best fit first (unscored after scored), then explicit
     new-grad titles, then confirmed H-1B sponsors, then newest."""
-    return (-(j.fit_score if j.fit_score is not None else -1),
+    best = j.fit_score if j.fit_score is not None else j.prescore
+    return (-(best if best is not None else -1),
             not j.entry_signal, j.sponsors_h1b is not True, -_utc_key(j))
 
 
@@ -55,11 +56,15 @@ class Store:
             exists = self.db.execute("SELECT 1 FROM jobs WHERE key=?", (j.key(),)).fetchone()
             if exists:
                 self.db.execute(
-                    "UPDATE jobs SET sponsors_h1b=?, entry_signal=?, fit_score=?, "
-                    "resume_variant=?, "
+                    # fit_score / resume_variant come from Claude (record_fit) or the paid
+                    # scorer; a re-run must not wipe them, so only overwrite when set
+                    "UPDATE jobs SET sponsors_h1b=?, entry_signal=?, prescore=?, "
+                    "fit_score=CASE WHEN ?<>'None' THEN ? ELSE fit_score END, "
+                    "resume_variant=CASE WHEN ?<>'' THEN ? ELSE resume_variant END, "
                     "description=CASE WHEN ?<>'' THEN ? ELSE description END WHERE key=?",
-                    (str(row["sponsors_h1b"]), str(row["entry_signal"]),
-                     str(row["fit_score"]), row["resume_variant"],
+                    (str(row["sponsors_h1b"]), str(row["entry_signal"]), str(row.get("prescore")),
+                     str(row["fit_score"]), str(row["fit_score"]),
+                     row["resume_variant"], row["resume_variant"],
                      j.description or "", j.description or "", j.key()),
                 )
             else:
@@ -96,6 +101,7 @@ class Store:
             entry_signal=(d.get("entry_signal") == "True"), fit_score=_i(d.get("fit_score")),
             resume_variant=d.get("resume_variant", ""), status=d.get("status", "new"),
             notes=d.get("notes", ""), description=d.get("description") or "",
+            prescore=_i(d.get("prescore")),
         )
 
     def fetch(self, status: str | None = "new", limit: int | None = None,
@@ -123,12 +129,13 @@ class Store:
         you've acted on (prepared/applied/etc.)."""
         from . import filters
         dead = []
-        for j in self.fetch(status=None, limit=None):
-            # junk (fails role filter, e.g. old false-positives) -> always remove
-            if not filters.title_ok_role(j.title, fcfg):
-                dead.append(j.key())
-            # stale but never acted on -> remove; keep stale jobs you've touched
-            elif j.status == "new" and not filters.is_fresh(j, fcfg.get("max_age_days", 2)):
+        for j in self.fetch(status="new", limit=None):
+            # anything you or Claude touched stays: a status change, a fit score, a note
+            if j.fit_score is not None or (j.notes or "").strip():
+                continue
+            # a job with no posting date can't be judged stale; keep it
+            stale = j.posted_at is not None and not filters.is_fresh(j, fcfg.get("max_age_days", 2))
+            if stale or not filters.title_ok_role(j.title, fcfg):
                 dead.append(j.key())
         for k in dead:
             self.db.execute("DELETE FROM jobs WHERE key=?", (k,))

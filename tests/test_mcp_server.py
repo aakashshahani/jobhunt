@@ -91,7 +91,7 @@ def test_bullets_and_guard_tools(server):
 
 def test_build_resume_rejects_bad_specs_without_compiling(server):
     out = result(call(server, "build_resume", {
-        "experience": {"cssai": ["cssai.industry-llm-eval-pipeline"]},
+        "experience": {"cssai": ["cssai.industry-llm-eval-pipeline"], "premium": []},
         "projects": [{"id": "scholarlens", "bullets": ["scholarlens.technical-depth"]}],
         "rewrites": {"cssai.industry-llm-eval-pipeline": "Benchmarked 9 LLMs"},
     }))
@@ -127,3 +127,28 @@ def test_refresh_reports_a_structured_summary(server, monkeypatch):
     s = result(call(server, "refresh_jobs"))
     assert (s["raw"], s["kept"], s["new"], s["dropped_jd_redflags"]) == (120, 9, 4, 3)
     assert s["failed_sources"] == ["jobsdb (bot challenge)"]
+
+
+def test_unreadable_descriptions_are_not_reported_clean(server, jobhunt_root, monkeypatch):
+    from jobhunt import tailor
+    from jobhunt.store import Store
+    store = Store(jobhunt_root / "data" / "jobs.db")
+    key = [j.key() for j in store.fetch(status=None) if j.company_name == "Old Co"][0]
+    store.db.execute("UPDATE jobs SET description='' WHERE key=?", (key,))
+    store.db.commit()
+    store.db.close()
+    monkeypatch.setattr(tailor, "fetch_jd_text", lambda job: f"{job.title} at {job.company_name}.")
+    scan = result(call(server, "scan_job", {"key": key}))
+    assert scan["scanned"] is False and scan["would_drop"] is False
+    detail = result(call(server, "get_job", {"key": key}))
+    assert detail["description_complete"] is False and detail["description"] == ""
+
+
+def test_tools_carry_annotations(server):
+    async def go():
+        async with Client(server) as c:
+            return {t.name: t.annotations for t in (await c.list_tools()).tools}
+    ann = anyio.run(go)
+    assert ann["search_jobs"].read_only_hint is True
+    assert ann["refresh_jobs"].open_world_hint is True
+    assert ann["record_fit"].read_only_hint is False

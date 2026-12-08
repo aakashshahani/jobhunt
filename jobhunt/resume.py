@@ -44,6 +44,8 @@ class ResumeSpec:
     rewrites: dict[str, str] = field(default_factory=dict)  # bullet id -> plain-text rewording
     # bullet id -> other library bullets a merged rewording also draws facts from
     merged_from: dict[str, list[str]] = field(default_factory=dict)
+    # projects whose links are left off (e.g. a repo that is not public yet)
+    unlinked: list[str] = field(default_factory=list)
     font_size: str = "11pt"
 
 
@@ -69,23 +71,27 @@ def skeleton(master_text: str) -> str:
 
 # ---------------------------------------------------------------- text -> tex
 _ESC = {"\\": r"\textbackslash{}", "&": r"\&", "%": r"\%", "$": r"\$", "#": r"\#",
-        "_": r"\_", "{": r"\{", "}": r"\}", "~": r"$\sim$", "^": r"\^{}"}
+        "_": r"\_", "{": r"\{", "}": r"\}", "~": r"$\sim$", "^": r"\^{}",
+        " ": "~"}  # a non-breaking space ("10 ms") keeps a number and its unit on one line
 # a number with its unit ("650M", "28x", "91%", "15,000+"), but not a version inside a
 # name ("GPT-4.1", "ESM-2", "T4") and not a number glued to letters on its left
-_BOLD_NUM = re.compile(r"(?<![\w.])(?<![A-Za-z]-)([+-]?\d[\d,]*(?:\.\d+)?(?:\s?%|[xkKMB]\b|\+)?)(?![A-Za-z]{2})")
+_BOLD_NUM = re.compile(r"(?<![\w.+])(?<![A-Za-z]-)([+-]?\d[\d,]*(?:\.\d+)?(?:\s?%|[xkKMB]\b|\+)?)(?![A-Za-z]{2})")
 
 
 def plain_to_tex(text: str) -> str:
     """Escape a plain-text bullet for LaTeX and bold its numbers (the house style)."""
-    out = "".join(_ESC.get(c, c) for c in text.strip())
+    # escape everything except %, which the number pass below needs to see
+    out = "".join(c if c == "%" else _ESC.get(c, c) for c in text.strip())
     out = out.replace("\u2014", "-").replace("\u2013", "--")
 
     def bold(m: re.Match) -> str:
         tok = m.group(1).replace(" %", "%")
         tok = tok.replace(",", "{,}").replace("%", r"\%")
         return r"\textbf{" + tok + "}"
-    # numbers only outside the escapes we just produced
-    return _BOLD_NUM.sub(bold, out.replace(r"\%", "%")).replace(r"\textbf{\%}", r"\%")
+    out = _BOLD_NUM.sub(bold, out)
+    # any % not attached to a number ("top-1% of teams" -> "1%" is caught above, a lone
+    # "%" here) still needs escaping: a bare % comments out the rest of the LaTeX line
+    return re.sub(r"(?<!\\)%", r"\\%", out)
 
 
 # ---------------------------------------------------------------- assembly
@@ -106,9 +112,16 @@ def _bullet_tex(lib: Library, bid: str, spec: ResumeSpec, problems: list[str]) -
         extra = []
         for other in spec.merged_from.get(bid, []):
             try:
-                extra.append(lib.get(other))
+                o = lib.get(other)
             except KeyError as e:
                 problems.append(f"{bid}: {e}")
+                continue
+            # facts may only merge within one role or project, or a project's numbers
+            # could end up under a job
+            if o.section != b.section:
+                problems.append(f"{bid}: cannot merge {other} from another section ({o.section})")
+                continue
+            extra.append(o)
         verdict = guard.check_rewrite(spec.rewrites[bid], [b, *extra])
         problems.extend(f"{bid}: {p}" for p in verdict.problems)
         return plain_to_tex(spec.rewrites[bid])
@@ -143,18 +156,25 @@ def assemble(lib: Library, master_text: str, spec: ResumeSpec) -> tuple[str, lis
     # drop the skeleton's commented coursework hint
     tex = re.sub(r"(?m)^% NOTE: \"Relevant coursework\".*\n(?:%.*\n)*", "", tex)
 
-    # experience: replace each role's placeholder list with the chosen bullets
+    # experience: replace each role's placeholder list with the chosen bullets. A role
+    # left out of spec.experience is removed from the page; one listed with no bullets
+    # is a mistake.
+    if not spec.experience:
+        problems.append("choose bullets for at least one role")
     for sid in EXPERIENCE_ORDER:
         tag = _PLACEHOLDER[sid]
         pat = re.compile(r"( *)\\resumeItemListStart\n(?:.*BULLET_" + tag + r"_\d.*\n)+\s*\\resumeItemListEnd")
-        picks = spec.experience.get(sid, [])
-        lines = [t for t in (_bullet_tex(lib, b, spec, problems) for b in picks) if t]
         m = pat.search(tex)
         if not m:
             problems.append(f"skeleton has no bullet slots for {sid}")
             continue
+        if sid not in spec.experience:
+            role = re.compile(r" *\\resumeSubheading\n(?:(?!\\resumeSubheading).)*?" + re.escape(m.group(0)) + r"\n?", re.S)
+            tex = role.sub("", tex, count=1)
+            continue
+        lines = [t for t in (_bullet_tex(lib, b, spec, problems) for b in spec.experience[sid]) if t]
         if not lines:
-            problems.append(f"no bullets chosen for {sid}; every role needs at least one")
+            problems.append(f"no bullets chosen for {sid}; drop it from experience to leave the role off")
         tex = tex[:m.start()] + _item_list(lines, m.group(1)) + tex[m.end():]
 
     # projects: keep only the chosen headings, in the chosen order
@@ -179,6 +199,8 @@ def assemble(lib: Library, master_text: str, spec: ResumeSpec) -> tuple[str, lis
             if not bid.startswith(p.id + "."):
                 problems.append(f"{bid} does not belong to project {p.id}")
         lines = [t for t in (_bullet_tex(lib, b, spec, problems) for b in p.bullets) if t]
+        if p.id in spec.unlinked:
+            blk = re.sub(r"\{\\bluelink\{[^}]*\}\{GitHub\}(?: \$\|\$ \\bluelink\{[^}]*\}\{Live Demo\})?\}", "{}", blk, count=1)
         indent = re.search(r"( *)\\resumeItemListStart", blk).group(1)
         blk = re.sub(r" *\\resumeItemListStart.*?\\resumeItemListEnd", lambda _m, ln=lines, ind=indent: _item_list(ln, ind), blk, flags=re.S)
         chosen.append(blk)

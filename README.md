@@ -57,7 +57,7 @@ fit scores, notes, statuses, and a compiled one-page resume per job.
 Resources: `jobhunt://profile`, `jobhunt://library`, `jobhunt://report` (latest briefing), `jobhunt://filtered` (every dropped job with the rule and quoted evidence).
 Prompts: `triage` (score and shortlist today's jobs) and `tailor` (build a reviewed resume for one job).
 
-## A model cannot add facts to the resume
+## A model cannot add numbers to the resume
 
 Letting a model write a resume is risky: it rounds numbers up, invents a metric that sounds
 plausible, or brings back a claim that was already checked and removed. So `build_resume` does
@@ -84,6 +84,15 @@ ok: false
  - number 20000 is not in the source bullet(s) premium.automation-impact
  - banned wording (say 'eliminating manual entry for', never 'replacing N people')
 ```
+
+
+### Limits
+
+The guard checks numbers, banned wording, retired bullets and length. It does not understand
+meaning: a rewording that swaps in a different technology ("on Kubernetes") or changes what a
+sentence claims without a number would pass, which is why the `tailor` prompt still asks Claude to
+review the page as a fact checker. Numbers count with their magnitude ("15k" is 15,000, "doubled"
+is 2x), and rounding is accepted only when it keeps a decimal and stays within 2% of the source.
 
 ## Setup
 
@@ -117,7 +126,7 @@ sync) switch on when their key is in `.env`; everything else runs with no keys a
 ## Tests
 
 ```bash
-pytest -q      # 70 tests
+pytest -q      # 99 tests
 ruff check .
 ```
 

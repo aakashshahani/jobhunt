@@ -28,7 +28,7 @@ VOCAB: dict[str, str] = {
     "xgboost": r"xgboost", "transformers": r"transformers", "hugging face": r"hugging ?face",
     "llm": r"\bllm(s)?\b|large language model", "rag": r"\brag\b|retrieval[- ]augmented",
     "nlp": r"\bnlp\b|natural language", "computer vision": r"computer vision|\bcv\b",
-    "lora": r"lora|peft|fine-tun", "embeddings": r"embedding", "spark": r"spark",
+    "lora": r"lora|peft|fine-tun(?:e|ed|ing)", "embeddings": r"embedding", "spark": r"spark",
     # data eng / cloud / infra
     "kafka": r"kafka", "airflow": r"airflow", "dbt": r"\bdbt\b", "snowflake": r"snowflake",
     "databricks": r"databricks", "aws": r"\baws\b|amazon web services", "gcp": r"\bgcp\b|google cloud",
@@ -39,13 +39,15 @@ VOCAB: dict[str, str] = {
     "etl": r"\betl\b|elt\b", "data pipeline": r"data pipeline",
     # practices / concepts
     "a/b testing": r"a/b test|experimentation", "unit testing": r"unit test|pytest|jest",
-    "agile": r"agile|scrum", "low latency": r"low[- ]latency", "scalability": r"scalab",
+    "agile": r"agile|scrum", "low latency": r"low[- ]latency", "scalability": r"scalab(?:le|ility)",
     "system design": r"system design", "api design": r"api design",
 }
 
 
 def _present(pattern: str, text: str) -> bool:
-    return re.search(pattern, text, re.IGNORECASE) is not None
+    # whole words, with simple plural/verb endings: "rest" must not match "restore",
+    # "lora" must not match "exploration", "css" must not match "access"
+    return re.search(rf"(?<![a-z0-9])(?:{pattern})(?:s|es|ing|ed)?(?![a-z0-9])", text, re.IGNORECASE) is not None
 
 
 def analyze(jd_text: str, resume_text: str) -> dict:

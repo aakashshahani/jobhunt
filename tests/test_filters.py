@@ -104,3 +104,12 @@ if __name__ == "__main__":
     for t, e, g in bad:
         print(f"MISMATCH jd {t!r}: expected {e!r} got {g!r}")
     print(f"jdscan: {len(JD_CASES) - len(bad)}/{len(JD_CASES)} pass")
+
+
+def test_hk_new_grad_titles_that_look_senior():
+    hk = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "filters.yaml").read_text(encoding="utf-8"))
+    def ok(t):
+        return filters.title_ok_level(t, hk) and filters.title_ok_role(t, hk)
+    assert ok("Associate Solutions Architect") and ok("Consulting Engineer") and ok("Forward Deployed Engineer")
+    assert not ok("Senior Solutions Architect")
+    assert not ok("Graduate Engineer (Civil/Structural/Geotechnical)")
