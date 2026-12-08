@@ -370,7 +370,10 @@ def build_resume(experience: dict[str, list[str]], projects: list[Picked], regio
 @server.resource("jobhunt://profile", mime_type="text/markdown")
 def profile() -> str:
     """Candidate profile: targets, constraints, experience summary."""
-    return (ROOT / "config" / "profile.md").read_text(encoding="utf-8")
+    p = ROOT / "config" / "profile.md"
+    if not p.exists():  # a fresh clone has only the template
+        p = ROOT / "config" / "profile.example.md"
+    return p.read_text(encoding="utf-8") if p.exists() else "No profile yet: copy config/profile.example.md to config/profile.md."
 
 
 @server.resource("jobhunt://library", mime_type="text/markdown")

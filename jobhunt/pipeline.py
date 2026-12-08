@@ -120,7 +120,7 @@ def run(root: str | Path = ".", drop_non_sponsors: bool = False) -> dict:
     log.info("after filters: %d kept | drops: %s", len(kept), drops)
 
     # 3. SPONSORSHIP -------------------------------------------------------
-    # (US only: H-1B history. In HK the user has right of abode -> skipped.)
+    # (US only: H-1B history. Regions where the candidate needs no visa set check_h1b: false.)
     sp = spons.Sponsorship(root / "data" / "h1b_employers.txt" if fcfg.get("check_h1b", True) else None,
                            root / "config" / "known_sponsors.txt" if fcfg.get("check_h1b", True) else None)
     dropped_ns = 0

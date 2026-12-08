@@ -3,7 +3,9 @@
 *.json.key
 service-account*.json
 
-# personal job-search state: the queue, applications, generated resumes
+# personal job-search state: the queue, applications, generated resumes, your own profile
+config/profile.md
+config/hk_programmes.yaml
 data/jobs.db
 data/queue.csv
 data/us/

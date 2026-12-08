@@ -43,8 +43,8 @@ def jobhunt_root(tmp_path: Path) -> Path:
     """A throwaway job-hunt root: config copied from the repo, a seeded jobs.db."""
     (tmp_path / "config").mkdir()
     (tmp_path / "output").mkdir()
-    for f in ("filters.yaml", "profile.md"):
-        shutil.copy(ROOT / "config" / f, tmp_path / "config" / f)
+    shutil.copy(ROOT / "config" / "filters.yaml", tmp_path / "config" / "filters.yaml")
+    shutil.copy(ROOT / "config" / "profile.example.md", tmp_path / "config" / "profile.md")
     store = Store(tmp_path / "data" / "jobs.db")
     store.upsert([
         make_job(0, title="AI Engineer (Graduate)", company_name="Alpha Labs",
