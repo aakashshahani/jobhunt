@@ -88,11 +88,13 @@ ok: false
 
 ### Limits
 
-The guard checks numbers, banned wording, retired bullets and length. It does not understand
-meaning: a rewording that swaps in a different technology ("on Kubernetes") or changes what a
-sentence claims without a number would pass, which is why the `tailor` prompt still asks Claude to
-review the page as a fact checker. Numbers count with their magnitude ("15k" is 15,000, "doubled"
-is 2x), and rounding is accepted only when it keeps a decimal and stays within 2% of the source.
+Rules cannot read meaning, so the guard works in two layers. The rules reject added numbers (with
+magnitudes: "15k", "fifteen thousand", "doubled"), rounding that claims more precision than the
+source ("0.80" from 0.788), technologies or names that are in neither the source nor the skills block
+("on Kubernetes", "Google"), and words that raise a claim the source does not make ("led",
+"production", "customers"). Then `check_bullet` returns a strict fact-check question the calling
+model must answer before using the rewording. That second layer is the model checking its own
+work, so it is weaker than the rules; a fully independent judge would need a second model call.
 
 ## Setup
 
@@ -126,7 +128,7 @@ sync) switch on when their key is in `.env`; everything else runs with no keys a
 ## Tests
 
 ```bash
-pytest -q      # 99 tests
+pytest -q      # 108 tests
 ruff check .
 ```
 
