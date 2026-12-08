@@ -46,6 +46,8 @@ class ResumeSpec:
     merged_from: dict[str, list[str]] = field(default_factory=dict)
     # projects whose links are left off (e.g. a repo that is not public yet)
     unlinked: list[str] = field(default_factory=list)
+    # the skills block as plain text: technologies named there may appear in a rewording
+    skills_text: str = ""
     font_size: str = "11pt"
 
 
@@ -58,6 +60,12 @@ class BuildResult:
     problems: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     text_layer: str = ""
+
+
+def skills_text(skel: str) -> str:
+    """The Technical Skills block of the skeleton, as plain text."""
+    a, b = skel.find("Technical Skills"), skel.find("section{Experience}")
+    return tex_to_text(skel[a:b]) if a >= 0 and b > a else ""
 
 
 def skeleton(master_text: str) -> str:
@@ -122,7 +130,7 @@ def _bullet_tex(lib: Library, bid: str, spec: ResumeSpec, problems: list[str]) -
                 problems.append(f"{bid}: cannot merge {other} from another section ({o.section})")
                 continue
             extra.append(o)
-        verdict = guard.check_rewrite(spec.rewrites[bid], [b, *extra])
+        verdict = guard.check_rewrite(spec.rewrites[bid], [b, *extra], spec.skills_text)
         problems.extend(f"{bid}: {p}" for p in verdict.problems)
         return plain_to_tex(spec.rewrites[bid])
     return b.tex
@@ -131,6 +139,8 @@ def _bullet_tex(lib: Library, bid: str, spec: ResumeSpec, problems: list[str]) -
 def assemble(lib: Library, master_text: str, spec: ResumeSpec) -> tuple[str, list[str]]:
     problems: list[str] = []
     tex = skeleton(master_text)
+    if not spec.skills_text:
+        spec.skills_text = skills_text(tex)
 
     if spec.font_size not in FONT_SIZES:
         problems.append(f"font_size must be one of {FONT_SIZES}")

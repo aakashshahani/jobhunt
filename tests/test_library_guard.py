@@ -31,7 +31,7 @@ def test_search_matches_all_words(lib):
 
 
 def test_numbers_are_normalised():
-    assert numbers_in(r"\textbf{1{,}030} turns, \textbf{0.160} gain, \textbf{91\%}") == {"1030", "0.16", "91"}
+    assert numbers_in(r"\textbf{1{,}030} turns, \textbf{0.160} gain, \textbf{91\%}") == {"1030", "0.160", "91"}
     assert numbers_in(r"\textbf{$\sim$15{,}000+} rows") == {"15000"}
     # model names are not claims
     assert numbers_in("GPT-4.1, Gemini 2.5 Flash, Claude Sonnet 4.6 on a T4") == set()
@@ -125,3 +125,24 @@ def test_magnitudes_and_word_multipliers_are_read():
     assert numbers_in("15k SKUs and 5 million rows") == {"15000", "5000000"}
     assert numbers_in("tripled recall") == {"3"}
     assert numbers_in("p50 64ms to 2.3ms, 28x") == {"64", "2.3", "28"}
+
+
+
+@pytest.mark.parametrize("rewrite,problem", [
+    ("Built a RAG platform on Kubernetes that flags contradictions", "kubernetes"),
+    ("Led a team that built a RAG platform", "'led'"),
+    ("Built a RAG platform used by production customers", "'production'"),
+    ("Built a RAG platform with Google Vertex", "'Google'"),
+    ("Built a RAG platform whose judge scores 0.80 macro-F1", "0.80"),
+    ("Built a RAG platform over fifteen thousand papers", "15000"),
+])
+def test_guard_catches_claims_without_numbers(lib, rewrite, problem):
+    v = guard.check_rewrite(rewrite, [lib.get("scholarlens.technical-depth")], "Python FastAPI pgvector")
+    assert not v.ok and any(problem in p for p in v.problems), v.problems
+
+
+def test_skills_block_counts_as_a_source(lib):
+    src = [lib.get("scholarlens.technical-depth")]
+    text = "Built a RAG platform in Python with FastAPI that flags contradictions"
+    assert not guard.check_rewrite(text, src, "").ok or "fastapi" in src[0].text.lower()
+    assert guard.check_rewrite(text, src, "Python, FastAPI").ok

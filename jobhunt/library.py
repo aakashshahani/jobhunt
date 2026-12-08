@@ -96,7 +96,9 @@ def numbers_in(tex: str) -> set[str]:
             continue
         value = float(n) * _MAGNITUDE.get((m.group("mag") or "").lower(), 1)
         # a magnitude makes it a different number: "15k" is 15000, never 15
-        found.add(_canon(value) if m.group("mag") else _canon_str(n))
+        # decimals keep the precision they are written with: "0.80" claims more than "0.8",
+        # and the guard must be able to tell 0.80 apart from a source of 0.788
+        found.add(_canon(value) if m.group("mag") else n)
     return found
 
 
@@ -112,12 +114,15 @@ def _canon(v: float) -> str:
 
 _MAGNITUDE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "mn": 1e6, "b": 1e9, "billion": 1e9}
 _NUM_UNIT = re.compile(r"(?<![\w.])(?P<n>[+-]?\d+(?:[.,]\d+)*)"
-                       r"(?:\s?(?P<mag>k|K|M|B|mn|thousand|million|billion)(?![A-Za-z]))?")
+                       r"(?:[ \t]{0,2}(?P<mag>k|K|M|B|mn|thousand|million|billion)(?![A-Za-z]))?")
 _MULTIPLIERS = {"doubled": 2, "doubles": 2, "twice": 2, "tripled": 3, "triples": 3, "quadrupled": 4,
                 "halved": 2, "tenfold": 10}
 _NUMBER_WORDS = {w: i for i, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve".split())}
-_NUMBER_WORDS.update({"twenty": 20, "thirty": 30, "fifty": 50, "hundred": 100, "dozen": 12})
+_NUMBER_WORDS.update({w: 13 + i for i, w in enumerate(
+    "thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split())})
+_NUMBER_WORDS.update({"twenty": 20, "thirty": 30, "forty": 40, "fifty": 50, "sixty": 60, "seventy": 70,
+                      "eighty": 80, "ninety": 90, "hundred": 100, "dozen": 12})
 
 
 def _section_for(header: str) -> Section | None:

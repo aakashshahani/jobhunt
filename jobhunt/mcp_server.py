@@ -157,6 +157,8 @@ class BulletInfo(BaseModel):
 class Verdict(BaseModel):
     ok: bool
     problems: list[str]
+    review_question: str = Field("", description="a strict fact-check question the calling model must answer "
+                                                 "before using the rewording; rules alone cannot judge meaning")
 
 
 class Picked(BaseModel):
@@ -345,16 +347,40 @@ def list_bullets(query: str = "", section: str | None = None) -> list[BulletInfo
             for b in _library().search(query, section)]
 
 
+MEANING_PROMPT = """You are a strict fact checker for a resume. SOURCE is a bullet that was written and
+verified by hand. REWRITE is a reworded version tailored for a job. Decide whether REWRITE claims
+anything SOURCE does not support: a new technology, tool, scale, result, role (leading, owning,
+managing), audience (users, customers, production), comparison, or a stronger certainty. Rewording,
+shortening, reordering and dropping details are fine. Mirroring a job's vocabulary is fine only when
+SOURCE already means the same thing.
+
+SOURCE:
+{source}
+
+REWRITE:
+{rewrite}
+
+Answer: "supported", or list each unsupported claim."""
+
+
 @server.tool(annotations=READ_ONLY)
 def check_bullet(rewrite: str, source_ids: list[str]) -> Verdict:
-    """Check a reworded bullet before using it: every number must come from the
-    source bullet(s), banned wording is rejected, and it must fit about 2 lines."""
+    """Check a reworded bullet before using it. Rules: every number must come from the source
+    bullet(s); technologies and names must come from the sources or the skills block; words that
+    raise a claim (led, owned, production, customers...) must already be in a source; banned
+    wording is rejected; about 2 lines. Rules cannot judge meaning, so the result also carries
+    review_question: answer it yourself, strictly, and do not use the rewording unless the answer
+    is that it is fully supported."""
     lib = _library()
     try:
-        v = guard.check_rewrite(rewrite, [lib.get(i) for i in source_ids])
+        from .resume import skeleton, skills_text
+        skills = skills_text(skeleton(MASTER.read_text(encoding="utf-8")))
+        sources = [lib.get(i) for i in source_ids]
     except KeyError as e:
         return Verdict(ok=False, problems=[str(e)])
-    return Verdict(ok=v.ok, problems=v.problems)
+    v = guard.check_rewrite(rewrite, sources, skills)
+    return Verdict(ok=v.ok, problems=v.problems,
+                   review_question=MEANING_PROMPT.format(source="\n".join(b.text for b in sources), rewrite=rewrite))
 
 
 @server.tool(annotations=WRITES)

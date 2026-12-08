@@ -152,3 +152,12 @@ def test_tools_carry_annotations(server):
     assert ann["search_jobs"].read_only_hint is True
     assert ann["refresh_jobs"].open_world_hint is True
     assert ann["record_fit"].read_only_hint is False
+
+
+
+def test_rules_reject_and_the_meaning_question_is_returned(server):
+    out = result(call(server, "check_bullet", {"rewrite": "Led a team posting 15,000 transactions",
+                                                "source_ids": ["premium.automation-impact"]}))
+    assert not out["ok"] and any("'led'" in p for p in out["problems"])
+    assert "Led a team posting 15,000 transactions" in out["review_question"]
+    assert "SOURCE" in out["review_question"]

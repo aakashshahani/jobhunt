@@ -74,8 +74,51 @@ def check_phrases(text: str) -> list[str]:
             for m in [re.search(pat, text, re.IGNORECASE)] if m]
 
 
-def check_rewrite(rewrite: str, sources: list[Bullet]) -> Verdict:
-    problems = check_numbers(rewrite, sources) + check_phrases(rewrite)
+# Words that raise a claim: a rewording may only use them if a source already does.
+# "Built X" must not become "Led a team that built X" or "shipped X to production users".
+ESCALATIONS = [
+    "led", "lead", "leading", "managed", "manager", "mentored", "supervised", "owned", "ownership",
+    "founded", "co-founded", "launched", "production", "customers", "clients", "users", "revenue",
+    "profit", "patent", "award", "promoted", "head of", "team of", "company-wide", "enterprise",
+    "published", "peer-reviewed", "state of the art", "state-of-the-art", "first",
+]
+# names: "PyTorch", "AWS", "S3", and any capitalized word that is not the first word of the
+# bullet ("Google", "Vertex"); the first word is a verb like "Built"
+_NAME = re.compile(r"(?<![\w.])(?:[A-Z][A-Za-z0-9]*[A-Z0-9][A-Za-z0-9+#.]*|[A-Z][a-z]+[A-Z]\w*|[A-Z]{2,}[a-z]*)"
+                   r"|(?<=[\s(/,;:])[A-Z][a-z][\w+#-]*")
+
+
+def _words(text: str) -> str:
+    return " " + re.sub(r"[^a-z0-9+#.]+", " ", text.lower()) + " "
+
+
+def check_escalation(rewrite: str, sources: list[Bullet]) -> list[str]:
+    src = _words(" ".join(b.text for b in sources))
+    new = _words(rewrite)
+    return [f"'{w}' raises the claim and is not in the source bullet(s)"
+            for w in ESCALATIONS if f" {w} " in new and f" {w} " not in src]
+
+
+def check_terms(rewrite: str, sources: list[Bullet], allowed_text: str = "") -> list[str]:
+    """Technologies and names in a rewording must come from its sources or the skills block:
+    swapping "Postgres" for "Kubernetes" adds a claim even though no number changed."""
+    from . import keywordgap
+    ref = " ".join(b.text for b in sources) + " " + allowed_text
+    problems = []
+    for canon, pat in keywordgap.VOCAB.items():
+        if keywordgap._present(pat, rewrite) and not keywordgap._present(pat, ref):
+            problems.append(f"'{canon}' is not in the source bullet(s) or the skills block")
+    ref_low = ref.lower()
+    for m in _NAME.finditer(rewrite):
+        name = m.group(0).rstrip(".")
+        if name.lower() not in ref_low and not any(name.lower() in p.lower() for p in problems):
+            problems.append(f"'{name}' is not in the source bullet(s) or the skills block")
+    return problems
+
+
+def check_rewrite(rewrite: str, sources: list[Bullet], allowed_text: str = "") -> Verdict:
+    problems = (check_numbers(rewrite, sources) + check_phrases(rewrite)
+                + check_escalation(rewrite, sources) + check_terms(rewrite, sources, allowed_text))
     if any(b.retired for b in sources):
         problems.append("source bullet is retired: " + ", ".join(b.id for b in sources if b.retired))
     if len(rewrite) > 330:
