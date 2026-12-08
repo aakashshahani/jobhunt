@@ -164,7 +164,8 @@ def parse(text: str) -> tuple[list[Section], list[Bullet]]:
             if seen[bid] > 1:
                 bid = f"{bid}-{seen[bid]}"
             tex = line[2:].strip()
-            retired = any(k in angle.upper() for k in ("DO NOT USE", "NOT UNDER")) or tex.startswith("(retired)")
+            # "CONFIRM ROLE" marks a bullet whose authorship Aakash has not confirmed yet: unusable
+            retired = any(k in angle.upper() for k in ("DO NOT USE", "NOT UNDER", "CONFIRM ROLE")) or tex.startswith("(retired)")
             bullets.append(Bullet(bid, cur.id, re.sub(r"\s*--.*$", "", angle).strip(), remark, tex, retired))
             continue
         if line.startswith("(") and cur is not None:
