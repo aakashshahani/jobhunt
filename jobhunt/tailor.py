@@ -57,6 +57,9 @@ def fetch_jd_text(job: Job) -> str:
     # in the db) -> no refetch; only Greenhouse needs a per-job call.
     if len(job.description or "") > 200:
         return job.description
+    if job.source == "jobspy:linkedin":
+        from .jobspy_source import linkedin_description
+        return linkedin_description(job.job_id) or f"{job.title} at {job.company_name}. {job.location}."
     if job.source == "jobsdb":
         from .jobsdb import fetch_jd
         return fetch_jd(job.job_id) or f"{job.title} at {job.company_name}. {job.location}."

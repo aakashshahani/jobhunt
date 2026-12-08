@@ -105,6 +105,7 @@ def run(root: str | Path = ".", drop_non_sponsors: bool = False) -> dict:
 
     # 1b. JobSpy (free Indeed + Google) ------------------------------------
     js_cfg = companies.get("jobspy", {}) or {}
+    jobspy_source.reset_linkedin_state()
     if js_cfg.get("enabled"):
         got = jobspy_source.fetch(js_cfg)
         log.info("JobSpy (Indeed/Google): %d jobs", len(got))

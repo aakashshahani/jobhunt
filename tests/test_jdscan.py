@@ -67,3 +67,30 @@ def test_jobsdb_stands_down_on_a_bot_challenge(monkeypatch):
     assert jobs == []
     assert len(calls) == 1
     assert jobsdb.BLOCKED
+
+
+def test_linkedin_details_stop_at_the_first_429(monkeypatch):
+    """After LinkedIn rate-limits once, the run stops asking instead of retrying."""
+    pytest.importorskip("jobspy.linkedin")
+    from jobspy import linkedin as li_mod
+
+    from jobhunt import jobspy_source as js
+
+    calls = []
+
+    def fake_details(self, job_id):
+        calls.append(job_id)
+        if len(calls) == 2:
+            self.warnings.append(f"job {job_id}: response status code 429 (blocked: use a proxy)")
+            return {}
+        return {"description": f"text for {job_id}"}
+
+    monkeypatch.setattr(li_mod.LinkedIn, "_fetch_details", fake_details)
+    monkeypatch.setattr(js, "LI_MIN_GAP", 0.0)
+    monkeypatch.setattr(js.random, "uniform", lambda a, b: 0.0)
+    js.reset_linkedin_state()
+    assert js.linkedin_description("li-1") == "text for 1"
+    assert js.linkedin_description("li-2") == ""
+    assert js.linkedin_description("li-3") == ""
+    assert calls == ["1", "2"]
+    js.reset_linkedin_state()

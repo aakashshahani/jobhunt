@@ -38,7 +38,7 @@ def test_lists_tools_resources_prompts(server):
             return tools, res, prompts
     tools, res, prompts = anyio.run(go)
     assert {"search_jobs", "get_job", "scan_job", "record_fit", "build_resume", "check_bullet"} <= tools
-    assert res == {"jobhunt://profile", "jobhunt://library", "jobhunt://report"}
+    assert res == {"jobhunt://profile", "jobhunt://library", "jobhunt://report", "jobhunt://filtered"}
     assert prompts == {"triage", "tailor"}
 
 

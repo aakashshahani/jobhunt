@@ -9,6 +9,9 @@ Has a built-in `hours_old` filter, so it only pulls fresh postings.
 from __future__ import annotations
 
 import logging
+import random
+import threading
+import time
 from datetime import UTC
 
 from dateutil import parser as dtparser
@@ -62,9 +65,11 @@ def fetch(cfg: dict) -> list[Job]:
     hours_old = cfg.get("hours_old", 48)
     wanted = cfg.get("results_per_query", 50)
     country = cfg.get("country_indeed", "USA")
-    # fetch full descriptions so the JD red-flag scan works on JobSpy jobs too.
-    # (Indeed gives them free; LinkedIn needs an extra fetch per job -> slower.)
-    li_desc = cfg.get("linkedin_fetch_description", True)
+    # Descriptions: Indeed returns them with the search, and SEEK (JobsDB) fetches a whole
+    # page of them in one request, so both stay on. LinkedIn needs one page load per job and
+    # rate-limits hard (429 after a handful), so its search is listings only; descriptions
+    # are fetched later, one at a time, for the jobs that survive the filters
+    # (linkedin_description below), or on demand when Claude opens a job.
     out: list[Job] = []
     # per-site so one blocked site (e.g. LinkedIn rate-limit) doesn't kill the rest
     for q in cfg.get("queries", []):
@@ -72,7 +77,8 @@ def fetch(cfg: dict) -> list[Job]:
             try:
                 df = scrape_jobs(site_name=[site], search_term=q, location=location,
                                  results_wanted=wanted, hours_old=hours_old,
-                                 country_indeed=country, linkedin_fetch_description=li_desc)
+                                 country_indeed=country, fetch_description=site != "linkedin",
+                                 verbose=0)
             except Exception as e:  # noqa: BLE001
                 log.warning("jobspy %s / %r failed: %s", site, q, e)
                 continue
@@ -86,9 +92,55 @@ def fetch(cfg: dict) -> list[Job]:
                     location=_val(r, "location"),
                     url=_val(r, "job_url_direct") or _val(r, "job_url"),
                     job_id=_val(r, "id") or _val(r, "job_url"),
+                    department=_val(r, "job_level"),
                     posted_at=_posted(r.get("date_posted") if hasattr(r, "get") else None),
                     description=_val(r, "description"),
                 ))
                 n += 1
             log.info("jobspy %-6s %-35r -> %d rows", site, q, n)
     return out
+
+
+# ---------------------------------------------------------------- LinkedIn details
+# One page load per job, spaced out, from one thread at a time. The first 429 means
+# LinkedIn wants us to stop: the rest of the run skips LinkedIn descriptions rather than
+# retrying or rotating anything. Jobs without a description still get title and level
+# filtering, and get_job fetches the text later if Claude opens the job.
+_LI_LOCK = threading.Lock()
+_LI_STATE = {"last": 0.0, "blocked": False, "fetched": 0}
+LI_MIN_GAP = 4.0
+
+
+def linkedin_description(job_id: str) -> str:
+    jid = str(job_id).removeprefix("li-")
+    with _LI_LOCK:
+        if _LI_STATE["blocked"] or not available():
+            return ""
+        wait = LI_MIN_GAP + random.uniform(0, 2) - (time.monotonic() - _LI_STATE["last"])
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            from jobspy.linkedin import LinkedIn
+            from jobspy.linkedin.constant import headers
+            from jobspy.model import ScraperInput, Site
+            from jobspy.util import RequestsRotating, create_session
+        except ImportError:  # JobSpy older than 1.5: no detail fetcher to reuse
+            _LI_STATE["blocked"] = True
+            return ""
+        si = ScraperInput(site_name=[Site.LINKEDIN], fetch_description=True)
+        li = LinkedIn()
+        li.scraper_input = si
+        li.session = create_session(RequestsRotating(si.proxies, clear_cookies=True), si, headers)
+        details = li._fetch_details(jid)
+        _LI_STATE["last"] = time.monotonic()
+        if any("429" in w for w in li.warnings):
+            _LI_STATE["blocked"] = True
+            log.warning("linkedin: rate limited after %d descriptions; skipping the rest this run",
+                        _LI_STATE["fetched"])
+            return ""
+        _LI_STATE["fetched"] += 1
+        return str(details.get("description") or "")
+
+
+def reset_linkedin_state() -> None:
+    _LI_STATE.update(last=0.0, blocked=False, fetched=0)

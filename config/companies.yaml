@@ -8,7 +8,9 @@
 # plus keyword searches across ALL categories (bank / trading / consulting tech
 # roles are often filed under Banking & Financial Services etc.).
 jobsdb:
-  enabled: true
+  # Off since Dec 2026: hk.jobsdb.com answers with a Cloudflare challenge. JobsDB listings
+  # now come through JobSpy's SEEK scraper (jobspy.sites: seek), which uses SEEK's own API.
+  enabled: false
   classifications: ["6281"]     # 6281 = Information & Communication Technology
   max_pages: 10                 # x100 per page; stops early once past the freshness window
   keywords:
@@ -71,11 +73,11 @@ jobspy:
   sites:
     - linkedin
     - indeed
+    - seek          # JobsDB Hong Kong through SEEK's search API (JobSpy >= 1.5)
   location: "Hong Kong"
   country_indeed: "Hong Kong"
   hours_old: 72
   results_per_query: 40
-  linkedin_fetch_description: true
   queries:
     - "graduate software engineer"
     - "junior software engineer"

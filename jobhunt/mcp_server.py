@@ -374,6 +374,14 @@ def morning_report() -> str:
     return p.read_text(encoding="utf-8") if p.exists() else "No report yet: run refresh_jobs."
 
 
+@server.resource("jobhunt://filtered", mime_type="text/markdown")
+def filtered_audit() -> str:
+    """Every job the last run dropped, with the rule and the quoted evidence. Use it to
+    answer 'why didn't I see X' or to spot a filter that is too strict."""
+    p = ROOT / "output" / "filtered_out.md"
+    return p.read_text(encoding="utf-8") if p.exists() else "No audit yet: run refresh_jobs."
+
+
 # ------------------------------------------------------------------ prompts
 @server.prompt()
 def triage(limit: int = 15) -> str:

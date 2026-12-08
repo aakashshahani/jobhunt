@@ -16,7 +16,7 @@ fit scores, notes, statuses, and a compiled one-page resume per job.
 ```
  job boards ──► pipeline (run.py) ──► SQLite queue ◄──► MCP server ◄──► Claude
   8 sources      dedupe, filters,      jobs, scores,     11 tools,       reads jobs,
-                 red-flag scan         statuses, notes   3 resources,    scores fit,
+                 red-flag scan         statuses, notes   4 resources,    scores fit,
                                                          2 prompts       builds resumes
                                                             │
                                     resume content library ─┤ (every approved bullet, by id)
@@ -39,7 +39,7 @@ fit scores, notes, statuses, and a compiled one-page resume per job.
 | `check_bullet` | Check a reworded bullet before using it (see below) |
 | `build_resume` | Compile a one-page PDF from bullet ids and save it next to the job |
 
-Resources: `jobhunt://profile`, `jobhunt://library`, `jobhunt://report`.
+Resources: `jobhunt://profile`, `jobhunt://library`, `jobhunt://report` (latest briefing), `jobhunt://filtered` (every dropped job with the rule and quoted evidence).
 Prompts: `triage` (score and shortlist today's jobs) and `tailor` (build a reviewed resume for one job).
 
 ## A model cannot add facts to the resume
