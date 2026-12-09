@@ -48,12 +48,17 @@ CLEARANCE = [
 # clearly-senior experience a new grad won't clear (5+ yrs), but ONLY in a real
 # requirement context -> avoid false-firing on "founded 5 years ago" etc.
 SENIOR_YOE = re.compile(
-    r"(\d{1,2})\s*\+\s*years?"                                       # "5+ years"
-    # "5 years of (professional|relevant) experience" / "5 years' experience" —
+    r"(\d{1,2})\s*\+\s*(?:years?|yrs?)\b"                             # "5+ years"
+    # "5 years of (professional|relevant) experience" / "5 years' experience" / "3 yrs experience" —
     # at most 3 words between, and never "5 years ago ..."
-    r"|\b(\d{1,2})\s*years?(?!\s+ago)(?:['’]|\s+of)?\s+(?:[\w/+-]+\s+){0,3}?experience"
-    r"|(?:minimum|at least|min\.?)\s*(?:of\s*)?(\d{1,2})\s*years?",  # "minimum 5 years"
+    r"|\b(\d{1,2})\s*(?:years?|yrs?)(?!\s+ago)(?:['’]|\s+of)?\s+(?:[\w/+-]+\s+){0,3}?experience"
+    r"|(?:minimum|at least|min\.?)\s*(?:of\s*)?(\d{1,2})\s*(?:years?|yrs?)",  # "minimum 5 years"
     re.IGNORECASE)
+_YEAR_WORDS = {w: i for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen".split())}
+# "no more than 5 years", "up to 3 years": a cap, not a requirement
+_CAP = re.compile(r"(?:no more than|not more than|up to|at most|under|less than|fewer than|maximum(?: of)?|max\.?)\s*$",
+                  re.IGNORECASE)
 
 
 # --- Chinese-language requirement (HK) ------------------------------------
@@ -79,6 +84,9 @@ _HARD = re.compile(
 _SENT = re.compile(r"(?<=[.!?;])\s+|\n+|\s*[•·▪●◦■]\s*|\s\*\s|\s-\s(?=[A-Z])|\s{3,}(?=[A-Z])")
 
 
+_LANG_NAMES = r"(?:cantonese|mandarin|putonghua|chinese)"
+
+
 def language_required(text: str) -> list[str]:
     hits = []
     # LinkedIn/Indeed markdown escapes ("\&", "\-") and bold markers
@@ -86,8 +94,10 @@ def language_required(text: str) -> list[str]:
     for sent in _SENT.split(text):
         if not _HARD.search(sent):
             continue
-        # an English alternative ("English, Mandarin, or Cantonese", "English or Chinese")
-        if re.search(r"english\b[^.;]{0,40}?\bor\b|\bor\b[^.;]{0,15}?english", sent, re.IGNORECASE):
+        # an English alternative ("English, Mandarin, or Cantonese", "English or Chinese"): only when
+        # "or" joins the languages themselves, not "English and Cantonese for client or vendor calls"
+        if re.search(rf"english\s*,?\s*(?:{_LANG_NAMES}\s*,?\s*)*or\s+{_LANG_NAMES}"
+                     rf"|{_LANG_NAMES}\s*,?\s*(?:{_LANG_NAMES}\s*,?\s*)*or\s+english", sent, re.IGNORECASE):
             continue
         for m in _LANG.finditer(sent):
             # the clause containing the mention: up to the next comma / " but "
@@ -106,6 +116,16 @@ def _hits(text: str, phrases: list[str]) -> list[str]:
             if re.search(r"(?<![a-z])" + re.escape(p) + r"(?![a-z])", text)]
 
 
+_NOT_NEEDED = re.compile(r"not required|does not require|doesn't require|not need|no (?:\w+ ){0,3}clearance")
+
+
+def _clearance(t: str) -> list[str]:
+    """Clearance phrases, except in a sentence that says none is needed."""
+    sents = re.split(r"(?<=[.!?;])\s+|\n+", t)
+    return [p for p in CLEARANCE
+            if any(_hits(s, [p]) and not _NOT_NEEDED.search(s) for s in sents)]
+
+
 # "a 25+ year track record", "with over 20 years of experience in the industry",
 # "founded 10 years ago" describe the COMPANY, not what the role requires.
 _COMPANY_CTX = re.compile(
@@ -114,9 +134,22 @@ _COMPANY_CTX = re.compile(
     re.IGNORECASE)
 
 
+def _years(m) -> int:
+    return int(next(g for g in m.groups() if g))
+
+
 def _is_requirement(text: str, m, max_years: int) -> bool:
-    n = int(next(g for g in m.groups() if g))
+    n = _years(m)
     if n <= max_years or n > 15:   # >15 yrs is company history, never a junior-role ask
+        return False
+    if _CAP.search(text[max(0, m.start() - 25):m.start()]):
+        return False
+    # "4 years' experience, or degree holders with 2 years'": the lowest alternative counts
+    a = max(text.rfind(c, 0, m.start()) for c in ".;\n") + 1
+    ends = [i for i in (text.find(c, m.end()) for c in ".;\n") if i >= 0]
+    sent = text[a:min(ends) if ends else len(text)]
+    if re.search(r"\bor\b", sent, re.IGNORECASE) and any(
+            _years(o) <= max_years for o in SENIOR_YOE.finditer(sent)):
         return False
     window = text[max(0, m.start() - 45):m.end() + 35]
     if _COMPANY_CTX.search(window) and not re.search(
@@ -139,8 +172,12 @@ def scan_text(text: str, checks=US_CHECKS, max_years: int = 4) -> dict:
     t = re.sub(r"\s+", " ", raw.lower())
     # a range counts at its LOWER bound: "2-5 years" / "2 to 5 years" -> "2 years"
     # (Indeed escapes the dash as "2\-5")
-    text = re.sub(r"\b(\d{1,2})\s*(?:\\?[-–—]|to)\s*\d{1,2}(\s*\+?\s*years?)", r"\1\2",
+    text = re.sub(r"\b(\d{1,2})\s*(?:\\?[-–—]|to)\s*\d{1,2}(\s*\+?\s*(?:years?|yrs?))", r"\1\2",
                   (text or "").replace("\\-", "-"))
+    # "three (3) years" -> "3 years"
+    text = re.sub(r"(?i)\b(" + "|".join(_YEAR_WORDS) + r")\b(?:\s*\(\d{1,2}\))?(?=\s*\+?\s*(?:years?|yrs?)\b)",
+                  lambda w: str(_YEAR_WORDS[w.group(1).lower()]), text)
+    text = re.sub(r"\b(\d{1,2})\s*\(\d{1,2}\)(?=\s*\+?\s*(?:years?|yrs?)\b)", r"\1", text)
     m = next((x for x in SENIOR_YOE.finditer(text) if _is_requirement(text, x, max_years)), None)
     # quote the matched text (with a little context) so the audit is checkable
     too_senior = []
@@ -150,7 +187,7 @@ def scan_text(text: str, checks=US_CHECKS, max_years: int = 4) -> dict:
     flags = {
         "no_sponsorship": _hits(t, NO_SPONSOR) if "no_sponsorship" in checks else [],
         "citizen_only": _hits(t, CITIZEN_ONLY) if "citizen_only" in checks else [],
-        "clearance": _hits(t, CLEARANCE) if "clearance" in checks else [],
+        "clearance": _clearance(t) if "clearance" in checks else [],
         "language_required": language_required(raw) if "language_required" in checks else [],
         "too_senior": too_senior if "too_senior" in checks else [],
     }

@@ -121,3 +121,26 @@ def test_briefing_marks_unscanned_jobs(jobhunt_root):
     block = text[text.index("Platform Engineer"):].split("###")[0]
     assert "not scanned" in block
     assert "1 job description(s) could not be fetched" in text
+
+
+@pytest.mark.parametrize("text,drop", [
+    ("Fluent English and Cantonese for client or vendor calls.", True),
+    ("Excellent English and Cantonese, or Mandarin is a plus.", True),
+    ("Requirements: three years of experience in Python.", True),
+    ("Degree holder with 3 yrs experience in Java", True),
+    ("Diploma holders with 4 years' experience, or degree holders with 2 years' experience.", False),
+    ("No more than 5 years of full-time work experience", False),
+    ("Fluent in English, Mandarin, or Cantonese.", False),
+    ("Minimum 3 years of experience in Java.", True),
+])
+def test_hk_scan_edge_cases(text, drop):
+    assert scan_text(text, HK, 2)["drop"] is drop
+
+
+@pytest.mark.parametrize("text,drop", [
+    ("A security clearance is not required for this role.", False),
+    ("This role does not require a security clearance.", False),
+    ("Active TS/SCI clearance required.", True),
+])
+def test_clearance_negation(text, drop):
+    assert scan_text(text, US_CHECKS, 4)["drop"] is drop
