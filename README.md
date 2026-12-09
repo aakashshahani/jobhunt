@@ -27,7 +27,8 @@ fit scores, notes, statuses, and a compiled one-page resume per job.
 
 ## A real run (Dec 7, 2026, Hong Kong)
 
-- `refresh_jobs` pulled **4,770** postings from 3 job sites and 28 company boards in **91 seconds**.
+- `refresh_jobs` pulled **4,770** postings (after removing exact duplicates) from 3 job sites and 28 company boards in
+  **91 seconds** ([run log](docs/demo-2026-12-07/)).
   Filters kept 97; the red-flag scan then dropped 43 of those, each with the sentence that
   triggered it, and **54** new jobs reached the queue.
 - Claude read the AI roles. `scan_job` dropped three that looked like good fits on the title:

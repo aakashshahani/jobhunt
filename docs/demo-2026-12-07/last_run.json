@@ -1,0 +1,17 @@
+{
+ "raw": 4770,
+ "kept": 54,
+ "new": 54,
+ "drops": {
+  "stale": 4413,
+  "non_us": 3,
+  "level": 80,
+  "role": 177
+ },
+ "dropped_non_sponsors": 0,
+ "dropped_jd_redflags": 43,
+ "sponsorship_loaded": false,
+ "region": "hk",
+ "failed_sources": [],
+ "strict": false
+}

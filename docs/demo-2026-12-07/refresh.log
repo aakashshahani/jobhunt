@@ -1,0 +1,132 @@
+2026-12-07 20:01:50,992 jobhunt.ats greenhouse  dvtrading               67 jobs
+2026-12-07 20:01:50,992 jobhunt.ats greenhouse  flowtraders             46 jobs
+2026-12-07 20:01:51,055 jobhunt.ats greenhouse  eclipsetrading          17 jobs
+2026-12-07 20:01:51,055 jobhunt.ats greenhouse  jumptrading             77 jobs
+2026-12-07 20:01:51,071 jobhunt.ats greenhouse  virtu                   45 jobs
+2026-12-07 20:01:51,075 jobhunt.ats greenhouse  imc                    140 jobs
+2026-12-07 20:01:51,080 jobhunt.ats greenhouse  worldquant              80 jobs
+2026-12-07 20:01:51,087 jobhunt.ats greenhouse  squarepointcapital      86 jobs
+2026-12-07 20:01:51,129 jobhunt.ats greenhouse  towerresearchcapital    90 jobs
+2026-12-07 20:01:51,141 jobhunt.ats greenhouse  point72                204 jobs
+2026-12-07 20:01:51,150 jobhunt.ats greenhouse  optiverus              141 jobs
+2026-12-07 20:01:51,168 jobhunt.ats greenhouse  janestreet             223 jobs
+2026-12-07 20:01:51,602 jobhunt.ats greenhouse  wehrtyou                85 jobs
+2026-12-07 20:01:51,693 jobhunt.ats greenhouse  bybit                  155 jobs
+2026-12-07 20:01:51,740 jobhunt.ats greenhouse  okx                    405 jobs
+2026-12-07 20:01:51,773 jobhunt.ats greenhouse  mongodb                433 jobs
+2026-12-07 20:01:51,779 jobhunt.ats greenhouse  thunes                  39 jobs
+2026-12-07 20:01:51,781 jobhunt.ats greenhouse  xendit                  18 jobs
+2026-12-07 20:01:51,804 jobhunt.ats greenhouse  agoda                  317 jobs
+2026-12-07 20:01:51,852 jobhunt.ats greenhouse  databricks             838 jobs
+2026-12-07 20:01:51,859 jobhunt.ats greenhouse  appier                  57 jobs
+2026-12-07 20:01:52,274 jobhunt.ats lever       animocabrands           12 jobs
+2026-12-07 20:01:52,388 jobhunt.ats lever       binance                  4 jobs
+2026-12-07 20:01:52,548 jobhunt.ats lever       crypto                 102 jobs
+2026-12-07 20:01:52,828 jobhunt.ats ashby       airwallex              521 jobs
+2026-12-07 20:01:52,860 jobhunt.ats lever       lalamove               138 jobs
+2026-12-07 20:01:52,912 jobhunt.ats lever       ninjavan               122 jobs
+2026-12-07 20:01:53,114 jobhunt.ats lever       ambergroup               3 jobs
+2026-12-07 20:01:53,114 jobhunt.pipeline ATS boards: 4465 raw jobs
+2026-12-07 20:01:53,114 jobhunt.pipeline APIFY_TOKEN not set -> Apify sources (career sites, LinkedIn) skipped
+2026-12-07 20:02:00,591 jobspy.linkedin response status code 429 (blocked: use a proxy)
+2026-12-07 20:02:00,591 jobhunt.jobspy jobspy linkedin 'graduate software engineer'        -> 10 rows
+2026-12-07 20:02:01,245 jobhunt.jobspy jobspy indeed 'graduate software engineer'        -> 0 rows
+2026-12-07 20:02:02,886 jobhunt.jobspy jobspy seek   'graduate software engineer'        -> 40 rows
+2026-12-07 20:02:03,430 jobspy.linkedin response status code 429 (blocked: use a proxy)
+2026-12-07 20:02:03,440 jobhunt.jobspy jobspy linkedin 'junior software engineer'          -> 0 rows
+2026-12-07 20:02:03,981 jobhunt.jobspy jobspy indeed 'junior software engineer'          -> 0 rows
+2026-12-07 20:02:05,568 jobhunt.jobspy jobspy seek   'junior software engineer'          -> 40 rows
+2026-12-07 20:02:14,352 jobspy.linkedin response status code 429 (blocked: use a proxy)
+2026-12-07 20:02:14,356 jobhunt.jobspy jobspy linkedin 'software engineer'                 -> 20 rows
+2026-12-07 20:02:15,077 jobhunt.jobspy jobspy indeed 'software engineer'                 -> 5 rows
+2026-12-07 20:02:16,672 jobhunt.jobspy jobspy seek   'software engineer'                 -> 40 rows
+2026-12-07 20:02:17,212 jobspy.linkedin response status code 429 (blocked: use a proxy)
+2026-12-07 20:02:17,215 jobhunt.jobspy jobspy linkedin 'graduate technology'               -> 0 rows
+2026-12-07 20:02:17,819 jobhunt.jobspy jobspy indeed 'graduate technology'               -> 6 rows
+2026-12-07 20:02:19,578 jobhunt.jobspy jobspy seek   'graduate technology'               -> 40 rows
+2026-12-07 20:02:27,399 jobspy.linkedin response status code 429 (blocked: use a proxy)
+2026-12-07 20:02:27,404 jobhunt.jobspy jobspy linkedin 'data engineer'                     -> 10 rows
+2026-12-07 20:02:28,269 jobhunt.jobspy jobspy indeed 'data engineer'                     -> 24 rows
+2026-12-07 20:02:29,970 jobhunt.jobspy jobspy seek   'data engineer'                     -> 40 rows
+2026-12-07 20:02:30,438 jobspy.linkedin response status code 429 (blocked: use a proxy)
+2026-12-07 20:02:30,438 jobhunt.jobspy jobspy linkedin 'data analyst'                      -> 0 rows
+2026-12-07 20:02:31,180 jobhunt.jobspy jobspy indeed 'data analyst'                      -> 9 rows
+2026-12-07 20:02:33,214 jobhunt.jobspy jobspy seek   'data analyst'                      -> 40 rows
+2026-12-07 20:02:52,888 jobhunt.jobspy jobspy linkedin 'machine learning engineer'         -> 40 rows
+2026-12-07 20:02:53,611 jobhunt.jobspy jobspy indeed 'machine learning engineer'         -> 5 rows
+2026-12-07 20:02:54,958 jobhunt.jobspy jobspy seek   'machine learning engineer'         -> 40 rows
+2026-12-07 20:02:55,465 jobspy.linkedin response status code 429 (blocked: use a proxy)
+2026-12-07 20:02:55,470 jobhunt.jobspy jobspy linkedin 'AI engineer'                       -> 0 rows
+2026-12-07 20:02:56,280 jobhunt.jobspy jobspy indeed 'AI engineer'                       -> 9 rows
+2026-12-07 20:02:58,250 jobhunt.jobspy jobspy seek   'AI engineer'                       -> 40 rows
+2026-12-07 20:03:08,368 jobspy.linkedin response status code 429 (blocked: use a proxy)
+2026-12-07 20:03:08,375 jobhunt.jobspy jobspy linkedin 'cloud engineer'                    -> 20 rows
+2026-12-07 20:03:09,106 jobhunt.jobspy jobspy indeed 'cloud engineer'                    -> 7 rows
+2026-12-07 20:03:10,640 jobhunt.jobspy jobspy seek   'cloud engineer'                    -> 40 rows
+2026-12-07 20:03:11,315 jobspy.linkedin response status code 429 (blocked: use a proxy)
+2026-12-07 20:03:11,321 jobhunt.jobspy jobspy linkedin 'cyber security analyst'            -> 0 rows
+2026-12-07 20:03:11,951 jobhunt.jobspy jobspy indeed 'cyber security analyst'            -> 0 rows
+2026-12-07 20:03:13,735 jobhunt.jobspy jobspy seek   'cyber security analyst'            -> 40 rows
+2026-12-07 20:03:14,347 jobspy.linkedin response status code 429 (blocked: use a proxy)
+2026-12-07 20:03:14,348 jobhunt.jobspy jobspy linkedin 'technology analyst'                -> 0 rows
+2026-12-07 20:03:15,211 jobhunt.jobspy jobspy indeed 'technology analyst'                -> 12 rows
+2026-12-07 20:03:16,754 jobhunt.jobspy jobspy seek   'technology analyst'                -> 40 rows
+2026-12-07 20:03:17,328 jobspy.linkedin response status code 429 (blocked: use a proxy)
+2026-12-07 20:03:17,328 jobhunt.jobspy jobspy linkedin 'quant developer'                   -> 0 rows
+2026-12-07 20:03:18,214 jobhunt.jobspy jobspy indeed 'quant developer'                   -> 0 rows
+2026-12-07 20:03:19,975 jobhunt.jobspy jobspy seek   'quant developer'                   -> 40 rows
+2026-12-07 20:03:19,975 jobhunt.pipeline JobSpy (Indeed/Google): 657 jobs
+2026-12-07 20:03:20,019 jobhunt.pipeline after dedupe: 4770 (cross-source collapsed 16)
+2026-12-07 20:03:20,039 jobhunt.pipeline after filters: 97 kept | drops: {'stale': 4413, 'non_us': 3, 'level': 80, 'role': 177}
+2026-12-07 20:03:20,039 jobhunt.sponsorship no sponsorship data at None -> unknowns kept + flagged
+2026-12-07 20:03:20,460 jobhunt.jobspy linkedin: rate limited after 0 descriptions; skipping the rest this run
+2026-12-07 20:03:20,475 jobhunt.jdscan JD red-flag drop: Analyst Programmer @ Mandatory Provident Fund Schemes Authority (language_required)
+2026-12-07 20:03:20,475 jobhunt.jdscan JD red-flag drop: Analyst Programmer (Java) @ Aden Financial Holdings LTD (too_senior)
+2026-12-07 20:03:20,482 jobhunt.jdscan JD red-flag drop: Network Engineer @ Tech Advance Consultancy Limited (language_required)
+2026-12-07 20:03:20,483 jobhunt.jdscan JD red-flag drop: PRE-SALES SOLUTION CONSULTANT – IT CyberSecurity Solutions (Kwun Tong) @ JPC TEXSON LTD (language_required)
+2026-12-07 20:03:20,483 jobhunt.jdscan JD red-flag drop: Production Support Engineer - Equity Derivatives @ IO TECH SOLUTIONS LIMITED (too_senior)
+2026-12-07 20:03:20,483 jobhunt.jdscan JD red-flag drop: Data Analyst @ FLEET MANAGEMENT (too_senior)
+2026-12-07 20:03:20,483 jobhunt.jdscan JD red-flag drop: Sales Engineer @ FAS Engineering Limited (language_required)
+2026-12-07 20:03:20,490 jobhunt.jdscan JD red-flag drop: Business Systems Analyst @ Sime Darby Motor Services Limited (language_required)
+2026-12-07 20:03:20,490 jobhunt.jdscan JD red-flag drop: Sales and Application Engineer – Hong Kong, Macau & Taiwan @ OMICRON electronics Asia Limited (language_required)
+2026-12-07 20:03:20,490 jobhunt.jdscan JD red-flag drop: Regional Retail & E-commerce IT Analyst @ Longchamp (too_senior)
+2026-12-07 20:03:20,490 jobhunt.jdscan JD red-flag drop: Contract Analyst Programmer (C41387) @ InfoTech Services (language_required)
+2026-12-07 20:03:20,507 jobhunt.jdscan JD red-flag drop: IT SYSTEMS SUPPORT OFFICER @ Henderson Land Development Company Limited (language_required)
+2026-12-07 20:03:20,509 jobhunt.jdscan JD red-flag drop: AI SOLUTION ASSOCIATE / AI SOLUTION OFFICER @ Henderson Land Development Company Limited (language_required)
+2026-12-07 20:03:20,509 jobhunt.jdscan JD red-flag drop: SC Digital Product Management Advisor @ ExxonMobil (too_senior)
+2026-12-07 20:03:20,509 jobhunt.jdscan JD red-flag drop: IT Engineer - Financial Service Background @ Principle One Limited (language_required)
+2026-12-07 20:03:20,515 jobhunt.jdscan JD red-flag drop: Software Engineer (Golang) - FinTech Company - HKD35K-65K @ David James Recruitment Limited (language_required)
+2026-12-07 20:03:20,516 jobhunt.jdscan JD red-flag drop: QA Engineer @ APJ Software (too_senior)
+2026-12-07 20:03:20,516 jobhunt.jdscan JD red-flag drop: Java System Analyst @ Automated Systems (HK) Ltd (too_senior)
+2026-12-07 20:03:20,516 jobhunt.jdscan JD red-flag drop: RPA developer @ Automated Systems (HK) Ltd (language_required)
+2026-12-07 20:03:20,516 jobhunt.jdscan JD red-flag drop: .Net System Analyst @ Automated Systems (HK) Ltd (too_senior)
+2026-12-07 20:03:20,516 jobhunt.jdscan JD red-flag drop: AI & Data Solution Presales Specialist @ Automated Systems (HK) Ltd (too_senior)
+2026-12-07 20:03:20,522 jobhunt.jdscan JD red-flag drop: Cloud Infrastructure Engineer (5 Days Work) @ Popular e-Learning (Hong Kong) Limited (too_senior)
+2026-12-07 20:03:20,522 jobhunt.jdscan JD red-flag drop: Unity Developer (Interactive 3D & Mini-Games) @ Mosaic Digital Production Limited (language_required)
+2026-12-07 20:03:20,522 jobhunt.jdscan JD red-flag drop: Application & UI Developer (Web, Mobile & AR) @ Peoplebank (too_senior)
+2026-12-07 20:03:20,525 jobhunt.jdscan JD red-flag drop: IT Support @ unknown (language_required)
+2026-12-07 20:03:20,525 jobhunt.jdscan JD red-flag drop: (1) Full-Stack AI Solution Analyst (2) Business Analyst Core Banking @ Leadership Solutions Limited (language_required)
+2026-12-07 20:03:20,525 jobhunt.jdscan JD red-flag drop: System Analyst/ Analyst Programmer / Business Analyst (AI Project, Fresh ok) @ Seamatch Asia Limited (language_required)
+2026-12-07 20:03:20,525 jobhunt.jdscan JD red-flag drop: System Engineer @ ATAL Engineering Group (too_senior)
+2026-12-07 20:03:20,525 jobhunt.jdscan JD red-flag drop: Analyst Programmer @ The Wharf Group (language_required)
+2026-12-07 20:03:20,525 jobhunt.jdscan JD red-flag drop: IT Officer – IT Department - (Ref No.: HQ-IT/ITO) @ Yang Memorial Methodist Social Service (language_required)
+2026-12-07 20:03:20,525 jobhunt.jdscan JD red-flag drop: System Analyst @ China CITIC Bank International Limited (too_senior)
+2026-12-07 20:03:20,525 jobhunt.jdscan JD red-flag drop: Research Executive - Qualitative/ Quantitative (Fresh Grad Welcome) @ Ipsos (language_required)
+2026-12-07 20:03:20,538 jobhunt.jdscan JD red-flag drop: AI Operations & Workflow Assistant (Trading & E-Commerce) @ Geareach (Hong Kong) Company Limited (language_required)
+2026-12-07 20:03:20,538 jobhunt.jdscan JD red-flag drop: CYBER SECURITY AND RISK ANALYST／CYBER SECURITY ENGINEER @ Henderson Land Development Company Limited (language_required)
+2026-12-07 20:03:20,538 jobhunt.jdscan JD red-flag drop: Data Analyst (Data Service-MP) @ Yusen Logistics (too_senior)
+2026-12-07 20:03:20,538 jobhunt.jdscan JD red-flag drop: Data Engineer, Data Service Team (MP) @ Yusen Logistics (too_senior)
+2026-12-07 20:03:20,538 jobhunt.jdscan JD red-flag drop: Data Engineer (Human Resources) @ Ambition Recruitment (too_senior)
+2026-12-07 20:03:20,538 jobhunt.jdscan JD red-flag drop: AI Tech Investment Analyst @ Michael Page (too_senior)
+2026-12-07 20:03:20,548 jobhunt.jdscan JD red-flag drop: Cloud Infrastructure Engineer @ Clouds Shore (language_required)
+2026-12-07 20:03:20,548 jobhunt.jdscan JD red-flag drop: Solutions Engineer / Consultant, Cyber Security & Networking @ Expert Systems Limited (language_required)
+2026-12-07 20:03:20,549 jobhunt.jdscan JD red-flag drop: Technical Consultant (Network Security) @ ESH (Hong Kong) Limited (language_required)
+2026-12-07 20:03:20,549 jobhunt.jdscan JD red-flag drop: Security Engineer (up to 45K + bonus/ Large-scale firewall projects ) @ PERSOL (language_required)
+2026-12-07 20:03:20,549 jobhunt.jdscan JD red-flag drop: IT Security Consultant - MNC (Perm role) @ Captiare (language_required)
+2026-12-07 20:03:20,549 jobhunt.pipeline after JD scan: 54 kept (dropped 43 red-flags)
+2026-12-07 20:03:20,549 jobhunt.score ANTHROPIC_API_KEY not set -> scoring skipped
+2026-12-07 20:03:20,560 jobhunt.pipeline stored: 54 new | 136 total in db | exported 136 rows -> <local path>
+2026-12-07 20:03:20,569 jobhunt.pipeline purged 82 stale/invalid 'new' rows
+2026-12-07 20:03:20,592 jobhunt.pipeline wrote briefing -> <local path> | audit -> <local path>
+REFRESH False null
+took 91 s
