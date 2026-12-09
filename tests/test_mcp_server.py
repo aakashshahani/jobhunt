@@ -201,3 +201,40 @@ def test_check_bullet_warns_on_skills_block_tools(server):
         "rewrite": "Built an unattended Python service on AWS that auto-posted transactions into Tally",
         "source_ids": ["premium.automation-impact"]}))
     assert out["ok"] and any("'aws'" in w for w in out["warnings"]), out
+
+
+def test_main_fails_fast_without_config(tmp_path, monkeypatch):
+    monkeypatch.setattr(mcp_server, "ROOT", tmp_path)
+    monkeypatch.setattr(mcp_server.server, "run", lambda *a, **k: pytest.fail("server started"))
+    with pytest.raises(SystemExit, match="JOBHUNT_ROOT"):
+        mcp_server.main()
+
+
+def test_keyword_gap_errors_on_a_missing_base_resume(server, jobhunt_root, monkeypatch):
+    monkeypatch.setattr(mcp_server, "BASE_RESUMES", {"us": jobhunt_root / "nope.tex", "hk": jobhunt_root / "nope.tex"})
+    key = result(call(server, "search_jobs", {"query": "alpha"}))[0]["key"]
+    r = call(server, "keyword_gap", {"key": key, "region": "hk"})
+    assert r.is_error and "JOBHUNT_RESUME_HK" in r.content[0].text
+
+
+def test_only_one_refresh_runs_at_a_time(server, monkeypatch):
+    import time
+
+    from jobhunt import pipeline
+
+    def slow(root):
+        time.sleep(0.5)
+        return {"raw": 0, "kept": 0, "new": 0, "drops": {}}
+    monkeypatch.setattr(pipeline, "run", slow)
+    out = []
+
+    async def go():
+        async with Client(server) as c:
+            async def one():
+                out.append(await c.call_tool("refresh_jobs", {}))
+            async with anyio.create_task_group() as tg:
+                tg.start_soon(one)
+                tg.start_soon(one)
+    anyio.run(go)
+    errors = [r for r in out if r.is_error]
+    assert len(out) == 2 and len(errors) == 1 and "already running" in errors[0].content[0].text

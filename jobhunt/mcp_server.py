@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Literal
@@ -33,12 +34,17 @@ from .models import Job
 from .resume import ProjectPick, ResumeSpec, build
 from .store import Store
 
-ROOT = Path(os.environ.get("JOBHUNT_ROOT", Path(__file__).resolve().parents[1]))
-MASTER = Path(os.environ.get("JOBHUNT_MASTER_PROMPT",
-                             Path.home() / "OneDrive" / "Desktop" / "Aakash_Master_Resume_Prompt.txt"))
+
+def _path(var: str, default: Path) -> Path:
+    return Path(os.environ.get(var, default)).expanduser().resolve()
+
+
+# outside an editable install parents[1] is site-packages: set JOBHUNT_ROOT (main() checks)
+ROOT = _path("JOBHUNT_ROOT", Path(__file__).resolve().parents[1])
+MASTER = _path("JOBHUNT_MASTER_PROMPT", Path.home() / "OneDrive" / "Desktop" / "Aakash_Master_Resume_Prompt.txt")
 BASE_RESUMES = {
-    "us": Path(os.environ.get("JOBHUNT_RESUME_US", Path.home() / "OneDrive/Desktop/US_Resume/Aakash_Shahani_Resume.tex")),
-    "hk": Path(os.environ.get("JOBHUNT_RESUME_HK", Path.home() / "OneDrive/Desktop/HK_Resumes/Aakash_Shahani_Resume_HK.tex")),
+    "us": _path("JOBHUNT_RESUME_US", Path.home() / "OneDrive/Desktop/US_Resume/Aakash_Shahani_Resume.tex"),
+    "hk": _path("JOBHUNT_RESUME_HK", Path.home() / "OneDrive/Desktop/HK_Resumes/Aakash_Shahani_Resume_HK.tex"),
 }
 READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 # get_job reads the web for a description it has not cached yet, then stores it
@@ -252,7 +258,10 @@ def keyword_gap(key: str, region: Region = "us") -> GapResult:
     for invented claims."""
     jd = get_job(key, max_chars=10**7).description
     base = BASE_RESUMES[region]
-    resume = tex_to_text(base.read_text(encoding="utf-8")) if base.exists() else ""
+    if not base.exists():
+        # an empty resume would report 0% coverage, which reads as a real answer
+        raise ToolError(f"base resume not found at {base} (set JOBHUNT_RESUME_{region.upper()})")
+    resume = tex_to_text(base.read_text(encoding="utf-8"))
     r = keywordgap.analyze(jd, resume)
     return GapResult(key=key, region=region, coverage_pct=r["coverage_pct"],
                      matched=r["matched"], missing=r["missing"])
@@ -320,6 +329,9 @@ class RefreshSummary(BaseModel):
     seconds: float
 
 
+_REFRESH = threading.Lock()
+
+
 @server.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=True))
 async def refresh_jobs(ctx: Context) -> RefreshSummary:
     """Run the sourcing pipeline now (all configured sources, filters, red-flag scan).
@@ -328,9 +340,15 @@ async def refresh_jobs(ctx: Context) -> RefreshSummary:
     import time
 
     from . import pipeline
-    t = time.monotonic()
-    await ctx.report_progress(0, 1, "sourcing jobs from every configured board")
-    s = await anyio.to_thread.run_sync(lambda: pipeline.run(ROOT))
+    # sources keep per-run state (failed lists, LinkedIn throttling): one run at a time
+    if not _REFRESH.acquire(blocking=False):
+        raise ToolError("a refresh is already running; wait for it to finish")
+    try:
+        t = time.monotonic()
+        await ctx.report_progress(0, 1, "sourcing jobs from every configured board")
+        s = await anyio.to_thread.run_sync(lambda: pipeline.run(ROOT))
+    finally:
+        _REFRESH.release()
     await ctx.report_progress(1, 1, f"{s.get('new', 0)} new jobs")
     return RefreshSummary(raw=s.get("raw", 0), kept=s.get("kept", 0), new=s.get("new", 0),
                           drops=s.get("drops", {}), dropped_jd_redflags=s.get("dropped_jd_redflags", 0),
@@ -496,6 +514,9 @@ def tailor(job_key: str, region: Region = "us") -> str:
 
 
 def main() -> None:
+    if not (ROOT / "config" / "filters.yaml").exists():
+        # otherwise the server runs on an empty database it creates wherever ROOT points
+        raise SystemExit(f"JOBHUNT_ROOT is not set or has no config/filters.yaml (ROOT={ROOT})")
     server.run()  # stdio
 
 
