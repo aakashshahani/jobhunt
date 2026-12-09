@@ -9,17 +9,18 @@ from __future__ import annotations
 import re
 
 # Tech vocabulary. Each entry: canonical -> regex alternatives (lowercased).
+# (?-i:...) is case-sensitive: "React" and "REST" are technologies, "react fast" and "the rest" are not
 VOCAB: dict[str, str] = {
     "python": r"python", "java": r"\bjava\b", "c++": r"c\+\+", "c#": r"c#",
-    "typescript": r"typescript", "javascript": r"javascript|js\b", "go": r"\bgolang\b|\bgo\b",
+    "typescript": r"typescript", "javascript": r"javascript|js\b", "go": r"\bgolang\b|(?-i:Go)\b",
     "rust": r"\brust\b", "sql": r"\bsql\b", "bash": r"bash|shell scripting", "scala": r"\bscala\b",
     "kotlin": r"kotlin", "ruby": r"\bruby\b", "php": r"\bphp\b",
     # web / frontend
-    "react": r"react", "next.js": r"next\.?js", "node.js": r"node\.?js", "angular": r"angular",
-    "vue": r"vue", "html/css": r"html|css", "graphql": r"graphql", "rest": r"rest(ful)?",
+    "react": r"react\.?js|(?-i:React)", "next.js": r"next\.?js", "node.js": r"node\.?js", "angular": r"angular",
+    "vue": r"vue", "html/css": r"html|css", "graphql": r"graphql", "rest": r"(?-i:REST(?:ful)?|RESTful)",
     "redux": r"redux", "tailwind": r"tailwind",
     # backend / data stores
-    "fastapi": r"fastapi", "django": r"django", "flask": r"flask", "express": r"express",
+    "fastapi": r"fastapi", "django": r"django", "flask": r"flask", "express": r"express\.?js|(?-i:Express)",
     "postgresql": r"postgres", "mysql": r"mysql", "mongodb": r"mongo", "redis": r"redis",
     "dynamodb": r"dynamodb", "elasticsearch": r"elasticsearch|elastic search",
     "pgvector": r"pgvector", "grpc": r"grpc",
@@ -51,8 +52,9 @@ def _present(pattern: str, text: str) -> bool:
 
 
 def analyze(jd_text: str, resume_text: str) -> dict:
-    jd = (jd_text or "").lower()
-    res = (resume_text or "").lower()
+    # not lowercased: _present ignores case except for the case-sensitive entries
+    jd = jd_text or ""
+    res = resume_text or ""
     jd_keywords = [canon for canon, pat in VOCAB.items() if _present(pat, jd)]
     matched, missing = [], []
     for canon in jd_keywords:

@@ -103,7 +103,10 @@ def prescore(job: Job, resume_text: str = "", entry: bool | None = None) -> int:
         pts = 0
     jd = job.description or ""
     if resume_text and len(jd) > 200:
-        pts += round(0.3 * keywordgap.analyze(jd, resume_text)["coverage_pct"])
+        gap = keywordgap.analyze(jd, resume_text)
+        # a JD that names no technology says nothing about fit: no bonus
+        if gap["jd_keyword_count"]:
+            pts += round(0.3 * gap["coverage_pct"])
     if entry if entry is not None else job.entry_signal:
         pts += 15
     low = f"{title} {jd}".lower()
