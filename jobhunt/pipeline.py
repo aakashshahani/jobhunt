@@ -138,8 +138,9 @@ def run(root: str | Path = ".", drop_non_sponsors: bool = False) -> dict:
         dropped_details += spons_dropped
 
     # 3b. JD RED-FLAG SCAN (no-sponsorship / citizen-only / clearance / YOE) --
-    kept, jd_dropped, jd_details = jdscan.enrich(kept, fcfg.get("scan_jd", True), cfg=fcfg)
-    log.info("after JD scan: %d kept (dropped %d red-flags)", len(kept), jd_dropped)
+    kept, jd_dropped, jd_details, jd_unscanned = jdscan.enrich(kept, fcfg.get("scan_jd", True), cfg=fcfg)
+    log.info("after JD scan: %d kept (dropped %d red-flags, %d not fetched so not scanned)",
+             len(kept), jd_dropped, jd_unscanned)
     dropped_details += jd_details
 
     # 4. SCORE -------------------------------------------------------------
@@ -172,7 +173,7 @@ def run(root: str | Path = ".", drop_non_sponsors: bool = False) -> dict:
     summary = {
         "raw": len(jobs), "kept": len(kept), "new": new,
         "drops": drops, "dropped_non_sponsors": dropped_ns,
-        "dropped_jd_redflags": jd_dropped,
+        "dropped_jd_redflags": jd_dropped, "jd_unscanned": jd_unscanned,
         "sponsorship_loaded": sp.loaded, "region": fcfg.get("region", "us"),
         "failed_sources": list(ats.FAILED) + failures.items()
                           + (["jobsdb (bot challenge)"] if jobsdb.BLOCKED else []),

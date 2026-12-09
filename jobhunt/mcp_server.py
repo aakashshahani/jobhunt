@@ -27,6 +27,7 @@ from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
 
 from . import guard, jdscan, keywordgap
+from .jdscan import MIN_JD_CHARS
 from .library import Library, tex_to_text
 from .models import Job
 from .resume import ProjectPick, ResumeSpec, build
@@ -48,7 +49,6 @@ WRITES = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHi
 Status = Literal["new", "shortlisted", "skipped", "resume_ready", "applied", "referral_sent",
                  "responded", "interview", "offer", "rejected"]
 Region = Literal["us", "hk"]
-MIN_JD_CHARS = 200  # shorter than this is a title stub, not a job description
 
 server = MCPServer(
     "jobhunt",

@@ -94,3 +94,30 @@ def test_linkedin_details_stop_at_the_first_429(monkeypatch):
     assert js.linkedin_description("li-3") == ""
     assert calls == ["1", "2"]
     js.reset_linkedin_state()
+
+
+def test_unfetched_descriptions_are_kept_unscanned_not_stored(monkeypatch):
+    from jobhunt import jdscan
+
+    from .conftest import make_job
+    monkeypatch.setattr(jdscan, "fetch_jd_text", lambda j: f"{j.title} at {j.company_name}. {j.location}.")
+    stub, full = make_job(1, description=""), make_job(2)
+    kept, dropped, details, unscanned = jdscan.enrich([stub, full], cfg={"jd_checks": list(US_CHECKS)})
+    assert kept == [stub, full] and dropped == 0 and unscanned == 1
+    assert stub.description == ""  # the title stub is never stored as the description
+
+
+def test_briefing_marks_unscanned_jobs(jobhunt_root):
+    from pathlib import Path
+
+    from jobhunt import report
+    from jobhunt.store import Store
+
+    from .conftest import make_job
+    s = Store(jobhunt_root / "data" / "jobs.db")
+    s.upsert([make_job(20, title="Platform Engineer", description="")])
+    s.db.close()
+    text = Path(report.generate(jobhunt_root, {"jd_unscanned": 1, "drops": {}})).read_text(encoding="utf-8")
+    block = text[text.index("Platform Engineer"):].split("###")[0]
+    assert "not scanned" in block
+    assert "1 job description(s) could not be fetched" in text

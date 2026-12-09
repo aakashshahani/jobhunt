@@ -160,24 +160,37 @@ def scan_text(text: str, checks=US_CHECKS, max_years: int = 4) -> dict:
             "flags": {k: v for k, v in flags.items() if v}}
 
 
-def _jd(j: Job) -> str:
-    # sources that ship the JD (Amazon, JobSpy, Lever, Ashby) -> use it; only
-    # Greenhouse needs a per-job fetch. Store it on the job so it's persisted
-    # and tailoring / keyword-gap reuse it without refetching.
-    if len(j.description or "") <= 60:
-        j.description = fetch_jd_text(j)
-    return j.description
+MIN_JD_CHARS = 200  # shorter than this is a title stub, not a job description
+
+
+def _jd(j: Job) -> str | None:
+    """The job description, or None when it could not be fetched.
+    Sources that ship the JD (Amazon, JobSpy, Lever, Ashby) -> use it; Greenhouse and
+    LinkedIn need a per-job fetch. A fetched JD is stored on the job so tailoring and
+    keyword-gap reuse it; a failed fetch returns a one-line stub, which is never stored."""
+    if len(j.description or "") > MIN_JD_CHARS:
+        return j.description
+    text = fetch_jd_text(j)
+    if len(text) <= MIN_JD_CHARS:
+        return None
+    j.description = text
+    return text
 
 
 def enrich(jobs: list[Job], enabled: bool = True, workers: int = 10, cfg: dict | None = None):
-    """Return (kept, dropped_count, dropped_details[(job, reason)])."""
+    """Return (kept, dropped_count, dropped_details[(job, reason)], unscanned_count).
+    A job whose description could not be fetched is kept, unscanned."""
     cfg = cfg or {}
     if not enabled:
-        return jobs, 0, []
+        return jobs, 0, [], 0
     with ThreadPoolExecutor(max_workers=workers) as ex:
         texts = list(ex.map(_jd, jobs))
-    kept, dropped, details = [], 0, []
+    kept, dropped, details, unscanned = [], 0, [], 0
     for j, jd in zip(jobs, texts):
+        if jd is None:
+            unscanned += 1
+            kept.append(j)
+            continue
         res = scan_text(jd, tuple(cfg.get("jd_checks", US_CHECKS)),
                         int(cfg.get("max_required_years", 4)))
         if res["drop"]:
@@ -187,4 +200,4 @@ def enrich(jobs: list[Job], enabled: bool = True, workers: int = 10, cfg: dict |
             log.info("JD red-flag drop: %s @ %s (%s)", j.title, j.company_name, res["reason"])
             continue
         kept.append(j)
-    return kept, dropped, details
+    return kept, dropped, details, unscanned

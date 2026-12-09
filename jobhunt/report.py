@@ -11,6 +11,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .jdscan import MIN_JD_CHARS
 from .models import ACTIVE
 from .store import Store
 
@@ -77,6 +78,9 @@ def generate(root: str | Path, run_summary: dict | None = None) -> str:
             + f"JD red-flags {run_summary.get('dropped_jd_redflags',0)}"
             + (" (Chinese required / too many years)" if hk else ""),
         ]
+        if run_summary.get("jd_unscanned"):
+            L.append(f"- **{run_summary['jd_unscanned']} job description(s) could not be fetched**, so "
+                     "they were not scanned for red flags: marked below, read them yourself")
         if run_summary.get("failed_sources"):
             L.append(f"- ⚠️ **{len(run_summary['failed_sources'])} source(s) failed** (network?) — "
                      "re-run later: " + ", ".join(u if not u.startswith("http")
@@ -117,6 +121,8 @@ def generate(root: str | Path, run_summary: dict | None = None) -> str:
             + f"  |  **Fit:** {j.fit_score if j.fit_score is not None else '—'}",
             f"- **ATS match:** {ats}" + (f"  |  **add if you can:** {miss}" if miss else ""),
             f"- **Apply:** {j.url}",
+            *(["- **JD:** not scanned (the description could not be fetched); check it for red flags"]
+              if len(j.description or "") <= MIN_JD_CHARS else []),
             f"- **Reach out to:** {who}",
             "",
         ]

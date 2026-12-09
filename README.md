@@ -4,8 +4,9 @@ A job-search pipeline with an MCP server on top, so Claude can run the search.
 
 The pipeline does the mechanical work for free: it pulls new postings from company job boards
 (Greenhouse, Lever, Ashby), big-tech career APIs, JobsDB, LinkedIn and Indeed, removes
-duplicates across boards, drops senior or stale roles, and reads every job description for red
-flags (no visa sponsorship, citizens only, security clearance, "Cantonese required", 5+ years).
+duplicates across boards, drops senior or stale roles, and reads every job description it can
+fetch for red flags (no visa sponsorship, citizens only, security clearance, "Cantonese required",
+5+ years); a description it cannot fetch is kept and marked unscanned.
 
 The judgement calls need a language model: is this job a good fit, which of my resume bullets
 fit it, how to word them. Instead of paying for an API key, `jobhunt` exposes the pipeline as
