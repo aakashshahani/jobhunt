@@ -109,6 +109,11 @@ def test_rounded_numbers_need_a_more_precise_source(n, ok):
     assert guard.supported(n, {"0.788", "15000"}) is ok
 
 
+@pytest.mark.parametrize("n,src", [("1", {"0.79"}), ("0.2", {"0.16"})])
+def test_rounding_never_reaches_a_whole_number_or_drifts(n, src):
+    assert not guard.supported(n, src)
+
+
 @pytest.mark.parametrize("rewrite", [
     "Served 1 million users",                 # 0.79 must not round to 1
     "Scaled to 0.79 million requests a day",  # a magnitude makes it a new number

@@ -138,3 +138,28 @@ HK = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "filters.y
 ])
 def test_level_terms_are_whole_words_and_allow_rescues_only_its_phrase(title, ok):
     assert filters.title_ok_level(title, HK) is ok
+
+
+def test_is_fresh_gives_date_only_stamps_the_whole_day():
+    from datetime import UTC, datetime, timedelta
+    now = datetime.now(UTC)
+    def job(posted):
+        return Job("greenhouse", "c", "C", "Software Engineer", "Hong Kong", "u", "1", posted_at=posted)
+    assert filters.is_fresh(job(now - timedelta(hours=30)), 2)
+    assert not filters.is_fresh(job(now - timedelta(days=3)), 2)
+    assert not filters.is_fresh(job(None), 2)
+    midnight = (now - timedelta(days=2)).replace(hour=0, minute=0, second=0, microsecond=0)
+    assert filters.is_fresh(job(midnight), 2)  # "posted 2 days ago" with no time of day
+
+
+def test_apply_filters_counts_each_drop_reason():
+    from datetime import UTC, datetime, timedelta
+    now = datetime.now(UTC)
+    def job(i, title="Software Engineer", loc="Hong Kong", age=1):
+        return Job("greenhouse", "c", "C", title, loc, f"u{i}", str(i), posted_at=now - timedelta(days=age))
+    jobs = [job(1, title="Graduate Software Engineer"), job(2, age=30), job(3, title="Sales Executive"),
+            job(4, title="Senior Software Engineer"), job(5, loc="Singapore")]
+    kept, drops, dropped = filters.apply_filters(jobs, HK)
+    assert [j.job_id for j in kept] == ["1"] and kept[0].entry_signal
+    assert drops == {"stale": 1, "non_us": 1, "level": 1, "role": 1}
+    assert {r.split(":")[0] for _, r in dropped} == {"role", "level", "location"}
