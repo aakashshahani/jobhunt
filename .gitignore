@@ -1,5 +1,10 @@
 # secrets
 .env
+.env.*
+!.env.example
+*.pem
+*.p12
+*credentials*.json
 *.json.key
 service-account*.json
 
@@ -19,6 +24,9 @@ __pycache__/
 *.pyc
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
 *.egg-info/
 build/
 dist/
