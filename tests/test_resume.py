@@ -139,3 +139,10 @@ def test_banned_wording_is_caught_through_latex_markup(master_text):
     spec = ResumeSpec(**{**GOOD, "experience": {**GOOD["experience"], "premium": ["premium.automation-impact"]}})
     _, problems = assemble(lib2, bad, spec)
     assert any("replacing N people" in p for p in problems)
+
+
+def test_scoped_banned_wording_is_checked_per_bullet(lib, master_text):
+    spec = ResumeSpec(**GOOD, rewrites={"premium.automation-impact":
+                                        "Built an unattended Python service into Tally with a 30-test suite"})
+    _, problems = assemble(lib, master_text, spec)
+    assert any("no test suite" in p for p in problems), problems

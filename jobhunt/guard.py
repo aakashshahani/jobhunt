@@ -17,18 +17,21 @@ from dataclasses import dataclass, field
 
 from .library import Bullet, numbers_in, quantity_words_in
 
-# (pattern, why) — each one is a claim that was checked and found false or unsafe
-BANNED: list[tuple[str, str]] = [
+# (pattern, why, sections) — each one is a claim that was checked and found false or unsafe.
+# Patterns run on normalised text (lowercase, hyphens as spaces, number words as digits), so
+# "five-person" and "leakage free" match too. sections=None applies everywhere; otherwise the
+# rule is about one role and only applies to bullets from those sections.
+BANNED: list[tuple[str, str, frozenset[str] | None]] = [
     (r"\bpublished (?:in|at|by)\b|\bpaper\b[^.]{0,40}\bpublished\b|\(published\)",
-     "the paper is under review, not published"),
-    (r"permanent resident", "state residency status exactly as the record does"),
-    (r"\breplac\w* (?:a |an |the )?\d+[- ]person", "say 'eliminating manual entry for', never 'replacing N people'"),
-    (r"human ceiling", "say 'approaching agreement between human annotators'"),
-    (r"leakage-free", "the re-split is homology-reduced, not leakage-free"),
-    (r"near-duplicate", "the leaked pairs are homologs, not near-duplicates"),
-    (r"\b30\+?[- ]test", "the record for this role has no test suite"),
-    (r"CSSAI", "the lab is not named on resumes"),
-    (r"—", "no em dashes"),
+     "the paper is under review, not published", None),
+    (r"permanent resident", "state residency status exactly as the record does", None),
+    (r"\breplac\w* (?:a |an |the )?\d+ person", "say 'eliminating manual entry for', never 'replacing N people'", None),
+    (r"\bhuman (?:level )?ceiling", "say 'approaching agreement between human annotators'", None),
+    (r"\bleak(?:age)? ?free", "the re-split is homology-reduced, not leakage-free", frozenset({"usf"})),
+    (r"\bnear ?duplicates?", "the leaked pairs are homologs, not near-duplicates", frozenset({"usf"})),
+    (r"\b30\+? ?tests?\b", "the record for this role has no test suite", frozenset({"premium"})),
+    (r"cssai", "the lab is not named on resumes", None),
+    (r"—", "no em dashes", None),
 ]
 
 
@@ -77,10 +80,23 @@ def check_quantity_words(rewrite: str, sources: list[Bullet]) -> list[str]:
             for w in sorted(quantity_words_in(rewrite) - src)]
 
 
-def check_phrases(text: str) -> list[str]:
+def _normalise(text: str) -> str:
+    from .library import _NUMBER_WORDS
+    out = text.lower().replace("-", " ")
+    for word, n in _NUMBER_WORDS.items():
+        out = re.sub(rf"\b{word}\b", str(n), out)
+    return out
+
+
+def check_phrases(text: str, section: str | None = None, *, page: bool = False) -> list[str]:
+    """Banned wording in text from `section` (None: unknown, so every rule runs).
+    page=True runs only the global rules: a whole page mixes sections, and its bullets
+    are checked one by one against the scoped rules."""
+    norm = _normalise(text)
     return [f"banned wording ({why}): {m.group(0)!r}"
-            for pat, why in BANNED
-            for m in [re.search(pat, text, re.IGNORECASE)] if m]
+            for pat, why, where in BANNED
+            if where is None or (not page and (section is None or section in where))
+            for m in [re.search(pat, norm)] if m]
 
 
 # Words that raise a claim: a rewording may only use them if a source already does.
@@ -159,7 +175,7 @@ def check_characters(rewrite: str, sources: list[Bullet]) -> list[str]:
 def check_rewrite(rewrite: str, sources: list[Bullet], allowed_text: str = "") -> Verdict:
     problems = (check_characters(rewrite, sources)
                 + check_numbers(rewrite, sources) + check_quantity_words(rewrite, sources)
-                + check_phrases(rewrite)
+                + check_phrases(rewrite, sources[0].section if sources else None)
                 + check_escalation(rewrite, sources) + check_terms(rewrite, sources, allowed_text))
     if any(b.retired for b in sources):
         problems.append("source bullet is retired: " + ", ".join(b.id for b in sources if b.retired))

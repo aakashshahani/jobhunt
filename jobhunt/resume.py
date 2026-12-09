@@ -135,6 +135,9 @@ def _bullet_tex(lib: Library, bid: str, spec: ResumeSpec, problems: list[str]) -
         verdict = guard.check_rewrite(spec.rewrites[bid], [b, *extra], spec.skills_text)
         problems.extend(f"{bid}: {p}" for p in verdict.problems)
         return plain_to_tex(spec.rewrites[bid])
+    # rules about one role only apply to its bullets; the page check below runs the global ones
+    page_rules = guard.check_phrases(b.text, page=True)
+    problems.extend(f"{bid}: {p}" for p in guard.check_phrases(b.text, b.section) if p not in page_rules)
     return b.tex
 
 
@@ -223,7 +226,7 @@ def assemble(lib: Library, master_text: str, spec: ResumeSpec) -> tuple[str, lis
     # the finished page must pass the same wording rules as a rewrite
     body = tex[tex.find("\\begin{document}"):]
     # check the words a reader sees, not the LaTeX: "replacing a \textbf{5}-person" must match too
-    for p in guard.check_phrases(tex_to_text(re.sub(r"(?m)(?<!\\)%.*$", "", body))):
+    for p in guard.check_phrases(tex_to_text(re.sub(r"(?m)(?<!\\)%.*$", "", body)), page=True):
         problems.append("final page: " + p)
     if "BULLET_" in body:
         problems.append("unfilled placeholder left in the page")

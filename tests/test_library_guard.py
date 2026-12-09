@@ -244,3 +244,24 @@ def test_first_word_is_checked_unless_it_reads_as_a_verb(lib):
     assert not v.ok and any("Stripe" in p for p in v.problems), v.problems
     for verb in ("Built", "Engineered", "Co-developed", "Over"):
         assert guard.check_rewrite(f"{verb} {rest}", [src]).ok, verb
+
+
+@pytest.mark.parametrize("bid,extra", [
+    (_P, " replacing a five-person finance team"),
+    ("usf.ml-deep-learning", " on a leakage free split"),
+    ("cssai.industry-model-result-rigor", " reaching the human-level ceiling"),
+])
+def test_banned_wording_variants(lib, bid, extra):
+    src = lib.get(bid)
+    v = guard.check_rewrite(src.text + extra, [src])
+    assert not v.ok and any("banned wording" in p for p in v.problems), v.problems
+
+
+def test_project_scoped_rules_only_apply_to_their_section():
+    assert guard.check_phrases("backed by a 30-test suite", "premium")
+    assert not guard.check_phrases("backed by a 30-test suite", "newsrec")
+    assert guard.check_phrases("re-scored on a leakage-free split", "usf")
+    assert not guard.check_phrases("on a leakage-free, time-ordered split", "fraudguard")
+    # a whole page mixes sections: only the global rules run on it
+    assert not guard.check_phrases("on a leakage-free split", page=True)
+    assert guard.check_phrases("within reach of the human ceiling", page=True)
