@@ -210,3 +210,37 @@ def test_escalation_words_in_the_source_stay_allowed(lib):
     src = lib.get(_P)
     assert guard.check_rewrite(src.text, [src]).ok
     assert guard.check_rewrite(src.text.replace("still running in production", "still in production use."), [src]).ok
+
+
+@pytest.mark.parametrize("extra", [" for a 5​5-person team", " for a Ⅻ-person team", " in­to"])
+def test_guard_rejects_invisible_and_odd_characters(lib, extra):
+    src = lib.get(_P)
+    v = guard.check_rewrite(src.text + extra, [src])
+    assert not v.ok and any("character" in p for p in v.problems), v.problems
+
+
+def test_characters_the_source_uses_stay_allowed():
+    from jobhunt.library import Bullet
+    src = Bullet("x.y", "x", "angle", "", "Cut latency 2018–2020 with caching")
+    assert guard.check_rewrite("Cut latency 2018–2020 with caching", [src]).ok
+
+
+def test_plain_to_tex_drops_control_characters():
+    from jobhunt.resume import plain_to_tex
+    assert plain_to_tex("a\x07b c") == "a b c"
+
+
+def test_name_check_is_whole_word(lib):
+    src = lib.get(_P)
+    v = guard.check_rewrite(src.text.replace("Python service", "AI/ML Python service"), [src])
+    assert not v.ok and any("'AI" in p for p in v.problems), v.problems
+    assert not any("XML" in p for p in v.problems)
+
+
+def test_first_word_is_checked_unless_it_reads_as_a_verb(lib):
+    src = lib.get(_P)
+    rest = src.text.split(" ", 2)[2]
+    v = guard.check_rewrite("Stripe-integrated " + rest, [src])
+    assert not v.ok and any("Stripe" in p for p in v.problems), v.problems
+    for verb in ("Built", "Engineered", "Co-developed", "Over"):
+        assert guard.check_rewrite(f"{verb} {rest}", [src]).ok, verb

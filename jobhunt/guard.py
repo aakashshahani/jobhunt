@@ -127,15 +127,38 @@ def check_terms(rewrite: str, sources: list[Bullet], allowed_text: str = "") -> 
         if keywordgap._present(pat, rewrite) and not keywordgap._present(pat, ref):
             problems.append(f"'{canon}' is not in the source bullet(s) or the skills block")
     ref_low = ref.lower()
+
+    def in_ref(name: str) -> bool:
+        return re.search(rf"(?<![a-z0-9]){re.escape(name.lower())}(?![a-z0-9])", ref_low) is not None
     for m in _NAME.finditer(rewrite):
         name = m.group(0).rstrip(".")
-        if name.lower() not in ref_low and not any(name.lower() in p.lower() for p in problems):
+        if not in_ref(name) and not any(name.lower() in p.lower() for p in problems):
             problems.append(f"'{name}' is not in the source bullet(s) or the skills block")
+    # the first word is normally a verb ("Built"); a name there ("Stripe-integrated") still counts
+    first = re.match(r"\s*([A-Z][a-z][\w+#-]*)", rewrite)
+    if first and not all(in_ref(part) or part.lower() in _PLAIN_FIRST or re.search(r"(?:ed|ing)$", part)
+                         for part in first.group(1).split("-") if part):
+        problems.append(f"'{first.group(1)}' is not in the source bullet(s) or the skills block")
     return problems
 
 
+# first words that are neither names nor regular -ed/-ing verbs
+_PLAIN_FIRST = set("""built rebuilt cut drove ran wrote led set won grew made brought took taught kept sped
+shrank put held spun undertook co re pre auto self multi cross de over across with for from a an the
+on in to by as""".split())
+
+
+def check_characters(rewrite: str, sources: list[Bullet]) -> list[str]:
+    """Anything beyond printable ASCII must already be in a source: a zero-width space inside
+    "5<ZWSP>5" hides a 55 from the number check, and a roman numeral is a number too."""
+    src = "".join(b.tex + b.text for b in sources)
+    odd = sorted({c for c in rewrite if not (" " <= c <= "~") and c not in src})
+    return [f"character U+{ord(c):04X} is not in the source bullet(s)" for c in odd]
+
+
 def check_rewrite(rewrite: str, sources: list[Bullet], allowed_text: str = "") -> Verdict:
-    problems = (check_numbers(rewrite, sources) + check_quantity_words(rewrite, sources)
+    problems = (check_characters(rewrite, sources)
+                + check_numbers(rewrite, sources) + check_quantity_words(rewrite, sources)
                 + check_phrases(rewrite)
                 + check_escalation(rewrite, sources) + check_terms(rewrite, sources, allowed_text))
     if any(b.retired for b in sources):

@@ -88,6 +88,8 @@ _BOLD_NUM = re.compile(r"(?<![\w.+])(?<![A-Za-z]-)([+-]?\d[\d,]*(?:\.\d+)?(?:\s?
 
 def plain_to_tex(text: str) -> str:
     """Escape a plain-text bullet for LaTeX and bold its numbers (the house style)."""
+    # control and line-separator characters would reach the PDF as hidden text
+    text = re.sub(r"[\x00-\x1f\x7f\u2028\u2029]+", " ", text)
     # escape everything except %, which the number pass below needs to see
     out = "".join(c if c == "%" else _ESC.get(c, c) for c in text.strip())
     out = out.replace("\u2014", "-").replace("\u2013", "--")
