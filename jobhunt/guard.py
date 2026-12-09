@@ -39,6 +39,7 @@ BANNED: list[tuple[str, str, frozenset[str] | None]] = [
 class Verdict:
     ok: bool
     problems: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
     def __bool__(self) -> bool:
         return self.ok
@@ -172,7 +173,28 @@ def check_characters(rewrite: str, sources: list[Bullet]) -> list[str]:
     return [f"character U+{ord(c):04X} is not in the source bullet(s)" for c in odd]
 
 
-def check_rewrite(rewrite: str, sources: list[Bullet], allowed_text: str = "") -> Verdict:
+def skills_only_terms(rewrite: str, sources: list[Bullet], allowed_text: str, section_text: str = "") -> list[str]:
+    """Tools the rewording takes from the skills block that neither its sources nor the rest of
+    its role or project mention. Allowed, but worth a look: the skills block lists everything
+    Aakash knows, not what this particular piece of work used."""
+    from . import keywordgap
+    own = " ".join(b.text for b in sources) + " " + section_text
+    own_low, skills_low = own.lower(), allowed_text.lower()
+
+    def has(name: str, text: str) -> bool:
+        return re.search(rf"(?<![a-z0-9]){re.escape(name.lower())}(?![a-z0-9])", text) is not None
+    found = [canon for canon, pat in keywordgap.VOCAB.items()
+             if keywordgap._present(pat, rewrite) and keywordgap._present(pat, allowed_text)
+             and not keywordgap._present(pat, own)]
+    for m in _NAME.finditer(rewrite):
+        name = m.group(0).rstrip(".")
+        if has(name, skills_low) and not has(name, own_low) and not any(name.lower() == f.lower() for f in found):
+            found.append(name)
+    return [f"'{t}' comes from the skills block, not from this work's bullets: use it only if this work used it"
+            for t in found]
+
+
+def check_rewrite(rewrite: str, sources: list[Bullet], allowed_text: str = "", section_text: str = "") -> Verdict:
     problems = (check_characters(rewrite, sources)
                 + check_numbers(rewrite, sources) + check_quantity_words(rewrite, sources)
                 + check_phrases(rewrite, sources[0].section if sources else None)
@@ -181,4 +203,4 @@ def check_rewrite(rewrite: str, sources: list[Bullet], allowed_text: str = "") -
         problems.append("source bullet is retired: " + ", ".join(b.id for b in sources if b.retired))
     if len(rewrite) > 330:
         problems.append(f"too long ({len(rewrite)} chars): keep bullets to about 2 printed lines")
-    return Verdict(not problems, problems)
+    return Verdict(not problems, problems, skills_only_terms(rewrite, sources, allowed_text, section_text))

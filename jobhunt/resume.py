@@ -110,7 +110,13 @@ def _item_list(lines: list[str], indent: str) -> str:
     return f"{indent}\\resumeItemListStart\n{inner}\n{indent}\\resumeItemListEnd"
 
 
-def _bullet_tex(lib: Library, bid: str, spec: ResumeSpec, problems: list[str]) -> str:
+def section_text(lib: Library, section: str) -> str:
+    """Every usable bullet of one role or project, as plain text."""
+    return " ".join(b.text for b in lib.bullets if b.section == section and not b.retired)
+
+
+def _bullet_tex(lib: Library, bid: str, spec: ResumeSpec, problems: list[str],
+                warnings: list[str] | None = None) -> str:
     try:
         b = lib.get(bid)
     except KeyError as e:
@@ -132,8 +138,11 @@ def _bullet_tex(lib: Library, bid: str, spec: ResumeSpec, problems: list[str]) -
                 problems.append(f"{bid}: cannot merge {other} from another section ({o.section})")
                 continue
             extra.append(o)
-        verdict = guard.check_rewrite(spec.rewrites[bid], [b, *extra], spec.skills_text)
+        verdict = guard.check_rewrite(spec.rewrites[bid], [b, *extra], spec.skills_text,
+                                      section_text(lib, b.section))
         problems.extend(f"{bid}: {p}" for p in verdict.problems)
+        if warnings is not None:
+            warnings.extend(f"{bid}: {w}" for w in verdict.warnings)
         return plain_to_tex(spec.rewrites[bid])
     # rules about one role only apply to its bullets; the page check below runs the global ones
     page_rules = guard.check_phrases(b.text, page=True)
@@ -141,7 +150,10 @@ def _bullet_tex(lib: Library, bid: str, spec: ResumeSpec, problems: list[str]) -
     return b.tex
 
 
-def assemble(lib: Library, master_text: str, spec: ResumeSpec) -> tuple[str, list[str]]:
+def assemble(lib: Library, master_text: str, spec: ResumeSpec,
+             warnings: list[str] | None = None) -> tuple[str, list[str]]:
+    """The finished LaTeX and the problems that block it. Rewording warnings (tools taken
+    from the skills block) go into `warnings` when a list is given."""
     problems: list[str] = []
     tex = skeleton(master_text)
     if not spec.skills_text:
@@ -193,7 +205,7 @@ def assemble(lib: Library, master_text: str, spec: ResumeSpec) -> tuple[str, lis
         for bid in spec.experience[sid]:
             if not bid.startswith(sid + "."):
                 problems.append(f"{bid} does not belong to {sid}")
-        lines = [t for t in (_bullet_tex(lib, b, spec, problems) for b in spec.experience[sid]) if t]
+        lines = [t for t in (_bullet_tex(lib, b, spec, problems, warnings) for b in spec.experience[sid]) if t]
         if not lines:
             problems.append(f"no bullets chosen for {sid}; drop it from experience to leave the role off")
         tex = tex[:m.start()] + _item_list(lines, m.group(1)) + tex[m.end():]
@@ -219,7 +231,7 @@ def assemble(lib: Library, master_text: str, spec: ResumeSpec) -> tuple[str, lis
         for bid in p.bullets:
             if not bid.startswith(p.id + "."):
                 problems.append(f"{bid} does not belong to project {p.id}")
-        lines = [t for t in (_bullet_tex(lib, b, spec, problems) for b in p.bullets) if t]
+        lines = [t for t in (_bullet_tex(lib, b, spec, problems, warnings) for b in p.bullets) if t]
         if p.id in spec.unlinked:
             blk = re.sub(r"\{\\bluelink\{[^}]*\}\{GitHub\}(?: \$\|\$ \\bluelink\{[^}]*\}\{Live Demo\})?\}", "{}", blk, count=1)
         indent = re.search(r"( *)\\resumeItemListStart", blk).group(1)
@@ -280,12 +292,13 @@ def ats_check(text: str, region: str) -> list[str]:
 
 def build(lib: Library, master_text: str, spec: ResumeSpec, out_dir: str | Path,
           name: str = "Aakash_Shahani_Resume") -> BuildResult:
-    tex, problems = assemble(lib, master_text, spec)
+    guard_warnings: list[str] = []
+    tex, problems = assemble(lib, master_text, spec, guard_warnings)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     tex_path = out / f"{name}.tex"
     tex_path.write_text(tex, encoding="utf-8")
-    res = BuildResult(ok=False, tex_path=str(tex_path), problems=problems)
+    res = BuildResult(ok=False, tex_path=str(tex_path), problems=problems, warnings=guard_warnings)
     if problems:
         return res
     exe = pdflatex_path()
@@ -310,7 +323,7 @@ def build(lib: Library, master_text: str, spec: ResumeSpec, out_dir: str | Path,
         res.problems.append(f"resume is {res.pages} pages; drop a project bullet, shorten a bullet, "
                             "or set font_size to 10.5pt")
     res.text_layer = _text_layer(Path(res.pdf_path))
-    res.warnings = ats_check(res.text_layer, spec.region)
+    res.warnings += ats_check(res.text_layer, spec.region)
     for f in out.glob(f"{name}.*"):
         if f.suffix in (".aux", ".log", ".out"):
             f.unlink(missing_ok=True)

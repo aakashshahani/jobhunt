@@ -194,3 +194,10 @@ def test_applied_without_a_note_still_gets_a_follow_up(server, jobhunt_root):
     assert [j["key"] for j in result(call(server, "tracker"))["follow_ups_due"]] == [key]
     backdate(2)
     assert result(call(server, "tracker"))["follow_ups_due"] == []
+
+
+def test_check_bullet_warns_on_skills_block_tools(server):
+    out = result(call(server, "check_bullet", {
+        "rewrite": "Built an unattended Python service on AWS that auto-posted transactions into Tally",
+        "source_ids": ["premium.automation-impact"]}))
+    assert out["ok"] and any("'aws'" in w for w in out["warnings"]), out

@@ -156,6 +156,8 @@ class BulletInfo(BaseModel):
 class Verdict(BaseModel):
     ok: bool
     problems: list[str]
+    warnings: list[str] = Field(default_factory=list, description="allowed, but check: e.g. a tool taken "
+                                                                  "from the skills block that this work may not have used")
     review_question: str = Field("", description="a strict fact-check question the calling model must answer "
                                                  "before using the rewording; rules alone cannot judge meaning")
 
@@ -384,8 +386,9 @@ def check_bullet(rewrite: str, source_ids: list[str]) -> Verdict:
     other = [b for b in sources if b.section != sources[0].section]
     if other:
         return Verdict(ok=False, problems=[f"cannot merge {b.id} from another section ({b.section})" for b in other])
-    v = guard.check_rewrite(rewrite, sources, skills)
-    return Verdict(ok=v.ok, problems=v.problems,
+    from .resume import section_text
+    v = guard.check_rewrite(rewrite, sources, skills, section_text(lib, sources[0].section))
+    return Verdict(ok=v.ok, problems=v.problems, warnings=v.warnings,
                    review_question=MEANING_PROMPT.format(source="\n".join(b.text for b in sources), rewrite=rewrite))
 
 

@@ -158,3 +158,12 @@ def test_experience_bullets_must_belong_to_their_role(lib, master_text):
     assert any("cssai.industry-model-result-rigor does not belong to premium" in p for p in problems)
     assert any("bogus" in p for p in problems)
     assert not assemble(lib, master_text, ResumeSpec(**GOOD))[1]
+
+
+def test_skills_block_tools_in_a_rewrite_are_warned(lib, master_text):
+    from jobhunt.resume import assemble
+    warnings: list[str] = []
+    spec = ResumeSpec(**GOOD, rewrites={"premium.automation-impact":
+                                        "Built an unattended Python service on AWS that auto-posted transactions into Tally"})
+    _, problems = assemble(lib, master_text, spec, warnings)
+    assert not problems and any("'aws'" in w for w in warnings), (problems, warnings)

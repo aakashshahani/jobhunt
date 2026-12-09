@@ -265,3 +265,15 @@ def test_project_scoped_rules_only_apply_to_their_section():
     # a whole page mixes sections: only the global rules run on it
     assert not guard.check_phrases("on a leakage-free split", page=True)
     assert guard.check_phrases("within reach of the human ceiling", page=True)
+
+
+def test_skills_block_tools_pass_with_a_warning(lib):
+    src = lib.get(_P)
+    text = src.text.replace("Python service", "Python service on AWS with Docker")
+    v = guard.check_rewrite(text, [src], "Python, AWS, Docker")
+    assert v.ok, v.problems
+    assert any("'aws'" in w for w in v.warnings) and any("'docker'" in w for w in v.warnings)
+    # a tool another bullet of the same role uses is not worth a warning
+    v = guard.check_rewrite(text, [src], "Python, AWS, Docker", section_text="Shipped it with Docker")
+    assert not any("docker" in w for w in v.warnings) and any("'aws'" in w for w in v.warnings)
+    assert not guard.check_rewrite(src.text, [src], "Python, AWS, Docker").warnings
