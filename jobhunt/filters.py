@@ -141,17 +141,19 @@ def location_ok(job: Job, cfg: dict) -> bool:
 
 
 def title_ok_level(title: str, cfg: dict) -> bool:
-    t = _norm(title)
-    if any(term in t for term in cfg.get("allow_title_terms", [])):
-        return True
+    # "lead generation" is a product area, not a lead role
+    t = _norm(title).replace("lead generation", " ")
+    # an allowed phrase only clears its own words: "Senior Forward Deployed Engineer" is still senior
+    for term in cfg.get("allow_title_terms", []):
+        t = t.replace(term, " ")
     if _MID_LEVEL.search(t):
         return False
-    return not any(term in t for term in cfg.get("exclude_title_terms", []))
+    # whole words: "intern" is not "International", "staff" is not "Staffing"
+    return not _has_word(t, cfg.get("exclude_title_terms", []))
 
 
 def has_entry_signal(title: str, cfg: dict) -> bool:
-    t = _norm(title)
-    return any(term in t for term in cfg.get("entry_title_terms", []))
+    return _has_word(_norm(title), cfg.get("entry_title_terms", []))
 
 
 def title_ok_role(title: str, cfg: dict) -> bool:

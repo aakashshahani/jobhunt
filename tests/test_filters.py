@@ -3,6 +3,7 @@ Run: .venv/Scripts/python.exe -m pytest tests -q   (or python tests/test_filters
 import sys
 from pathlib import Path
 
+import pytest
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -113,3 +114,27 @@ def test_hk_new_grad_titles_that_look_senior():
     assert ok("Associate Solutions Architect") and ok("Consulting Engineer") and ok("Forward Deployed Engineer")
     assert not ok("Senior Solutions Architect")
     assert not ok("Graduate Engineer (Civil/Structural/Geotechnical)")
+
+
+HK = yaml.safe_load((Path(__file__).resolve().parents[1] / "config" / "filters.yaml").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("title,ok", [
+    ("Software Engineer, International Payments", True),
+    ("Software Engineer, Internal Tools", True),
+    ("VPN Network Engineer", True),
+    ("Graduate Software Engineer - Staffing Platform", True),
+    ("Data Engineer - Lead Generation Platform", True),
+    ("Technology Leadership Development Program", True),
+    ("Associate Solutions Architect", True),
+    ("Forward Deployed Engineer", True),
+    ("Senior Software Engineer", False),
+    ("Software Engineer Intern", False),
+    ("Engineer II", False),
+    ("Tech Lead, Payments", False),
+    ("Senior Forward Deployed Engineer", False),
+    ("Forward Deployed Engineer III", False),
+    ("Principal Consulting Engineer", False),
+])
+def test_level_terms_are_whole_words_and_allow_rescues_only_its_phrase(title, ok):
+    assert filters.title_ok_level(title, HK) is ok
