@@ -78,22 +78,35 @@ def tex_to_text(tex: str) -> str:
 _NUM = re.compile(r"(?<![A-Za-z])[+-]?\d+(?:[.,]\d+)*")
 
 
-def numbers_in(tex: str) -> set[str]:
-    """Every number a bullet states, normalised: "1{,}030" -> "1030", "+0.160" -> "0.16"."""
+def _plain(tex: str) -> str:
+    """Bullet text with model names removed and number words turned into digits."""
     plain = tex_to_text(tex)
-    # model and hardware names carry version numbers that are not claims
-    plain = re.sub(r"(?i)\b(?:gpt|claude|gemini|sonnet|opus|haiku|llama|mistral|esm)[- ]?\d[\w.]*", " ", plain)
+    # model and hardware names carry version numbers that are not claims; only the version
+    # shape is stripped, so "Claude 20k prompts" still states 20000
+    plain = re.sub(r"(?i)\b(?:gpt|claude|gemini|sonnet|opus|haiku|llama|mistral|esm)[- ]?"
+                   r"\d+(?:\.\d+)*(?:o|-?mini|-?turbo|-?pro|-?flash)?\b"
+                   r"(?![ \t]{0,2}(?:k|m|b|mn|thousand|million|billion)\b)", " ", plain)
     plain = re.sub(r"\bT4\b", " ", plain)
+    # "x50" is 50x; x86/x64 are architectures
+    plain = re.sub(r"(?<![A-Za-z0-9])[xX](?=\d)(?!86\b|64\b)", " ", plain)
     # multipliers written as words are numbers too ("doubled" is a 2x claim)
     for word, n in _MULTIPLIERS.items():
         plain = re.sub(rf"(?i)\b{word}\b", f" {n}x ", plain)
     for word, n in _NUMBER_WORDS.items():
         plain = re.sub(rf"(?i)\b{word}\b", f" {n} ", plain)
+    return plain
+
+
+def numbers_in(tex: str) -> set[str]:
+    """Every number a bullet states, normalised: "1{,}030" -> "1030", "+0.160" -> "0.16"."""
+    plain = _plain(tex)
     found = set()
     for m in _NUM_UNIT.finditer(plain):
         n = m.group("n").lstrip("+-").replace(",", "")
         if not n:
             continue
+        if n.startswith("."):
+            n = "0" + n
         value = float(n) * _MAGNITUDE.get((m.group("mag") or "").lower(), 1)
         # a magnitude makes it a different number: "15k" is 15000, never 15
         # decimals keep the precision they are written with: "0.80" claims more than "0.8",
@@ -113,7 +126,7 @@ def _canon(v: float) -> str:
 
 
 _MAGNITUDE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "mn": 1e6, "b": 1e9, "billion": 1e9}
-_NUM_UNIT = re.compile(r"(?<![\w.])(?P<n>[+-]?\d+(?:[.,]\d+)*)"
+_NUM_UNIT = re.compile(r"(?<![\w.])(?P<n>[+-]?(?:\d+(?:[.,]\d+)*|\.\d+))"
                        r"(?:[ \t]{0,2}(?P<mag>k|K|M|B|mn|thousand|million|billion)(?![A-Za-z]))?")
 _MULTIPLIERS = {"doubled": 2, "doubles": 2, "twice": 2, "tripled": 3, "triples": 3, "quadrupled": 4,
                 "halved": 2, "tenfold": 10}
@@ -220,3 +233,24 @@ class Library:
             if all(w in hay for w in words):
                 out.append(b)
         return out
+
+
+# quantity claims with no digit: "millions of", "dozens", "half", "sevenfold"
+_QUANTITY = re.compile(
+    r"(?i)(?P<num>\d[\d.,]*[ \t]{0,2})?\b(?P<w>millions?|billions?|thousands?|hundreds?|dozens?"
+    r"|half|halves|quarters?|thirds?(?![- ]part)"
+    r"|(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|twenty|hundred|thousand|many|multi)fold"
+    r"|orders? of magnitude|[a-z]+-digit)\b")
+
+
+def quantity_words_in(tex: str) -> set[str]:
+    """Quantity words a bullet uses, singular: {"million", "half", "sevenfold"}.
+    A word right after digits ("15 thousand") is a magnitude, read by numbers_in instead."""
+    found = set()
+    for m in _QUANTITY.finditer(_plain(tex)):
+        if m.group("num"):
+            continue
+        w = m.group("w").lower()
+        w = {"halves": "half", "orders of magnitude": "order of magnitude"}.get(w, w)
+        found.add(w[:-1] if w.endswith("s") and not w.endswith("fold") else w)
+    return found

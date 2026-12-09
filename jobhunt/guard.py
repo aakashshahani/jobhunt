@@ -15,7 +15,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from .library import Bullet, numbers_in
+from .library import Bullet, numbers_in, quantity_words_in
 
 # (pattern, why) — each one is a claim that was checked and found false or unsafe
 BANNED: list[tuple[str, str]] = [
@@ -68,6 +68,15 @@ def check_numbers(rewrite: str, sources: list[Bullet]) -> list[str]:
             for n in extra]
 
 
+def check_quantity_words(rewrite: str, sources: list[Bullet]) -> list[str]:
+    """ "millions of", "dozens", "half", "sevenfold" state a quantity without a digit."""
+    src: set[str] = set()
+    for b in sources:
+        src |= quantity_words_in(b.tex)
+    return [f"'{w}' states a quantity the source bullet(s) do not"
+            for w in sorted(quantity_words_in(rewrite) - src)]
+
+
 def check_phrases(text: str) -> list[str]:
     return [f"banned wording ({why}): {m.group(0)!r}"
             for pat, why in BANNED
@@ -117,7 +126,8 @@ def check_terms(rewrite: str, sources: list[Bullet], allowed_text: str = "") -> 
 
 
 def check_rewrite(rewrite: str, sources: list[Bullet], allowed_text: str = "") -> Verdict:
-    problems = (check_numbers(rewrite, sources) + check_phrases(rewrite)
+    problems = (check_numbers(rewrite, sources) + check_quantity_words(rewrite, sources)
+                + check_phrases(rewrite)
                 + check_escalation(rewrite, sources) + check_terms(rewrite, sources, allowed_text))
     if any(b.retired for b in sources):
         problems.append("source bullet is retired: " + ", ".join(b.id for b in sources if b.retired))

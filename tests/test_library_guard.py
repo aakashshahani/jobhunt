@@ -146,3 +146,43 @@ def test_skills_block_counts_as_a_source(lib):
     text = "Built a RAG platform in Python with FastAPI that flags contradictions"
     assert not guard.check_rewrite(text, src, "").ok or "fastapi" in src[0].text.lower()
     assert guard.check_rewrite(text, src, "Python, FastAPI").ok
+
+
+_P = "premium.automation-impact"
+
+
+@pytest.mark.parametrize("bid,old,new,word", [
+    (_P, "~15,000+", "millions of", "million"),
+    (_P, "~15,000+", "a million", "million"),
+    (_P, "~15,000+", "hundreds of thousands of", "hundred"),
+    ("scholarlens.performance-efficiency", "6 analyses", "dozens of analyses", "dozen"),
+    ("scholarlens.performance-efficiency", "5x speedup", "sevenfold speedup", "sevenfold"),
+    (_P, "finance team", "finance team, cutting errors by half", "half"),
+    (_P, "finance team", "finance team, cutting time by an order of magnitude", "order of magnitude"),
+])
+def test_guard_rejects_quantity_words(lib, bid, old, new, word):
+    src = lib.get(bid)
+    v = guard.check_rewrite(src.text.replace(old, new), [src])
+    assert not v.ok and any(word in p for p in v.problems), v.problems
+
+
+def test_digits_before_a_magnitude_word_stay_a_number(lib):
+    src = lib.get(_P)
+    assert guard.check_rewrite(src.text.replace("~15,000+", "15 thousand"), [src]).ok
+
+
+def test_guard_reads_leading_dot_and_x_prefixed_numbers(lib):
+    r = lib.get("cssai.industry-model-result-rigor")
+    assert not guard.check_rewrite(r.text.replace("0.79", ".95").replace("0.81", ".97"), [r]).ok
+    s = lib.get("scholarlens.performance-efficiency")
+    v = guard.check_rewrite(s.text.replace("5x speedup", "x50 speedup"), [s])
+    assert not v.ok and any("50" in p for p in v.problems), v.problems
+    assert numbers_in(".95 AUPRC") == {"0.95"}
+    assert numbers_in("GPT-4.1, GPT-4o, ESM-2 650M on a T4") == {"650000000"}
+
+
+def test_model_names_do_not_hide_counts(lib):
+    src = lib.get("cssai.industry-llm-eval-pipeline")
+    v = guard.check_rewrite(src.text.replace("benchmarking", "running Claude 20k-prompt batches, benchmarking"), [src])
+    assert not v.ok and any("20000" in p for p in v.problems), v.problems
+    assert numbers_in("Claude Sonnet 4.6, GPT-4.1, GPT-4o, GPT-4o-mini") == set()
