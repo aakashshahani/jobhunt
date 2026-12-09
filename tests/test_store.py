@@ -1,5 +1,6 @@
 """The SQLite store: re-runs keep Claude's work, purge never deletes jobs you touched."""
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import yaml
 
@@ -43,3 +44,32 @@ def test_ranking_uses_fit_then_prescore(tmp_path):
     s.db.execute("UPDATE jobs SET fit_score='95' WHERE key=?", (c.key(),))
     s.db.commit()
     assert [j.job_id for j in s.fetch(status=None)] == [c.job_id, b.job_id, a.job_id]
+
+
+def test_funnel_counts_every_applied_outcome(tmp_path):
+    s = Store(tmp_path / "jobs.db")
+    s.upsert([make_job(i) for i in range(10)])
+    for i, st in enumerate(["applied"] * 6 + ["interview", "offer", "rejected", "rejected"]):
+        assert s.set_status(make_job(i).key(), st) == 1
+    st = s.stats()
+    # a rejection is an outcome of applying, not a response
+    assert (st["applied_or_reached"], st["responses"], st["response_rate_pct"]) == (10, 2, 20)
+    assert s.set_status("nope:nope:nope", "applied") == 0
+
+
+def test_status_names_live_in_one_place():
+    from typing import get_args
+
+    from jobhunt import mcp_server, models
+    assert get_args(mcp_server.Status) == models.STATUSES
+    assert set(models.ACTIVE) | set(models.APPLIED) <= set(models.STATUSES)
+
+
+def test_briefing_lists_shortlisted_jobs(jobhunt_root):
+    from jobhunt import report
+    s = Store(jobhunt_root / "data" / "jobs.db")
+    key = s.fetch(status=None)[0]
+    s.set_status(key.key(), "shortlisted")
+    s.db.close()
+    out = report.generate(jobhunt_root)
+    assert key.title in Path(out).read_text(encoding="utf-8")

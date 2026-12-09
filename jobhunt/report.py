@@ -11,6 +11,7 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
+from .models import ACTIVE
 from .store import Store
 
 _SITE = {"jobsdb": "JobsDB", "jobspy:seek": "JobsDB", "jobspy:linkedin": "LinkedIn", "jobspy:indeed": "Indeed",
@@ -38,7 +39,7 @@ def generate(root: str | Path, run_summary: dict | None = None) -> str:
     root = Path(root)
     store = Store(root / "data" / "jobs.db")
     jobs = store.fetch(status=None, limit=None)              # newest/highest-fit first
-    jobs = [j for j in jobs if j.status in ("new", "prepared")]
+    jobs = [j for j in jobs if j.status in ACTIVE]
 
     # keep the run summary across prepare's report refresh
     lr = root / "output" / "last_run.json"

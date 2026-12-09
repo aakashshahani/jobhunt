@@ -3,6 +3,13 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from datetime import datetime
 
+# every status a job can have, in funnel order
+STATUSES = ("new", "shortlisted", "skipped", "resume_ready", "applied", "referral_sent",
+            "responded", "interview", "offer", "rejected")
+ACTIVE = ("new", "shortlisted", "resume_ready")           # still to act on: the briefing lists these
+APPLIED = ("applied", "referral_sent", "responded", "interview", "offer", "rejected")
+RESPONDED = ("responded", "interview", "offer")           # a rejection is an outcome, not a response
+
 
 @dataclass
 class Job:
@@ -27,7 +34,7 @@ class Job:
     fit_score: int | None = None
     prescore: int | None = None              # free pre-ranking (score.prescore); fit_score wins
     resume_variant: str = ""
-    status: str = "new"                     # new | queued | applied | referral_sent | ...
+    status: str = "new"                     # one of STATUSES
     notes: str = ""
 
     def key(self) -> str:

@@ -6,7 +6,7 @@ import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .models import Job
+from .models import APPLIED, RESPONDED, Job
 
 _COLS = [
     "key", "source", "company", "company_name", "title", "location", "url",
@@ -119,14 +119,16 @@ class Store:
         jobs.sort(key=rank_key)
         return jobs[:limit] if limit else jobs
 
-    def set_status(self, key: str, status: str):
-        self.db.execute("UPDATE jobs SET status=? WHERE key=?", (status, key))
+    def set_status(self, key: str, status: str) -> int:
+        """Returns the number of rows changed: 0 means no job has that key."""
+        n = self.db.execute("UPDATE jobs SET status=? WHERE key=?", (status, key)).rowcount
         self.db.commit()
+        return n
 
     def purge(self, fcfg: dict) -> int:
         """Delete still-untouched ('new') rows that are now stale or no longer
         match the role filter (e.g. old false-positives). Never touches jobs
-        you've acted on (prepared/applied/etc.)."""
+        you've acted on (shortlisted/applied/etc.)."""
         from . import filters
         dead = []
         for j in self.fetch(status="new", limit=None):
@@ -146,10 +148,9 @@ class Store:
         from collections import Counter
         rows = self.db.execute("SELECT status, resume_variant FROM jobs").fetchall()
         by_status = Counter((r[0] or "new") for r in rows)
-        # response funnel: applied/referral_sent -> responded -> interview
-        applied = sum(by_status.get(s, 0) for s in
-                      ("applied", "referral_sent", "responded", "interview"))
-        responded = sum(by_status.get(s, 0) for s in ("responded", "interview"))
+        # response funnel: everything past 'applied' counts as applied; a rejection is not a response
+        applied = sum(by_status.get(s, 0) for s in APPLIED)
+        responded = sum(by_status.get(s, 0) for s in RESPONDED)
         by_variant = Counter((r[1] or "-") for r in rows if r[1])
         return {
             "total": len(rows), "by_status": dict(by_status),

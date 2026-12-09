@@ -1,4 +1,7 @@
 """The MCP server, driven the way Claude drives it: through an MCP client session."""
+import re
+from datetime import UTC, datetime, timedelta
+
 import anyio
 import pytest
 from mcp.client.client import Client
@@ -170,3 +173,24 @@ def test_check_bullet_needs_sources_from_one_section(server):
                                                  "source_ids": ["premium.automation-impact",
                                                                 "scholarlens.technical-depth"]}))
     assert not mixed["ok"] and any("another section" in p for p in mixed["problems"])
+
+
+def test_applied_without_a_note_still_gets_a_follow_up(server, jobhunt_root):
+    from jobhunt.store import Store
+    key = result(call(server, "search_jobs", {"query": "alpha"}))[0]["key"]
+    result(call(server, "update_status", {"key": key, "status": "applied"}))
+
+    def backdate(days):
+        # move the stamp update_status wrote; there must be one even without a note
+        s = Store(jobhunt_root / "data" / "jobs.db")
+        notes = s.db.execute("SELECT notes FROM jobs WHERE key=?", (key,)).fetchone()[0] or ""
+        assert re.search(r"\[\d{4}-\d{2}-\d{2}\] applied", notes), notes
+        d = (datetime.now(UTC) - timedelta(days=days)).strftime("%Y-%m-%d")
+        notes = re.sub(r"\[\d{4}-\d{2}-\d{2}\] applied", f"[{d}] applied", notes)
+        s.db.execute("UPDATE jobs SET notes = ? WHERE key=?", (notes, key))
+        s.db.commit()
+        s.db.close()
+    backdate(6)
+    assert [j["key"] for j in result(call(server, "tracker"))["follow_ups_due"]] == [key]
+    backdate(2)
+    assert result(call(server, "tracker"))["follow_ups_due"] == []

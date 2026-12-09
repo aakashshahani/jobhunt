@@ -1,9 +1,9 @@
 """Track application progress + report response stats.
 
     python -m jobhunt.track --stats
-    python -m jobhunt.track --mark <job_key> applied|referral_sent|responded|interview|rejected
+    python -m jobhunt.track --mark <job_key> <status>
 
-Status funnel: new -> prepared -> applied/referral_sent -> responded -> interview.
+Status funnel: see models.STATUSES.
 Use it to see which resume variant actually converts.
 """
 from __future__ import annotations
@@ -11,10 +11,8 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from .models import STATUSES
 from .store import Store
-
-STATUSES = ["new", "prepared", "applied", "referral_sent", "responded",
-            "interview", "rejected"]
 
 
 def main():
@@ -29,7 +27,8 @@ def main():
         key, status = args.mark
         if status not in STATUSES:
             raise SystemExit(f"status must be one of {STATUSES}")
-        store.set_status(key, status)
+        if not store.set_status(key, status):
+            raise SystemExit(f"no job with key {key!r}")
         print(f"marked {key} -> {status}")
 
     if args.stats or not args.mark:

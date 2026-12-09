@@ -44,8 +44,7 @@ READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 FETCHES = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=True)
 WRITES = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 
-STATUSES = ("new", "shortlisted", "skipped", "resume_ready", "applied", "referral_sent",
-            "responded", "interview", "offer", "rejected")
+# must equal models.STATUSES (a test checks); Literal needs the names written out
 Status = Literal["new", "shortlisted", "skipped", "resume_ready", "applied", "referral_sent",
                  "responded", "interview", "offer", "rejected"]
 Region = Literal["us", "hk"]
@@ -279,9 +278,10 @@ def update_status(key: str, status: Status, note: str = "") -> JobSummary:
     setting 'applied' or 'referral_sent'."""
     store = _store()
     _job(store, key)
-    store.set_status(key, status)
-    if note:
-        _note(store, key, f"{status}: {note}")
+    if not store.set_status(key, status):
+        raise ToolError(f"no job with key {key!r}")
+    # every change is stamped: the tracker dates follow-ups from the "applied" stamp
+    _note(store, key, f"{status}: {note}" if note else status)
     return _summary(_job(store, key))
 
 
@@ -299,7 +299,7 @@ def tracker() -> Tracker:
     s = store.stats()
     due = []
     for j in store.fetch(status="applied"):
-        m = re.findall(r"\[(\d{4}-\d{2}-\d{2})\] applied", j.notes or "")
+        m = re.findall(r"\[(\d{4}-\d{2}-\d{2})\] applied\b", j.notes or "")
         if m:
             d = datetime.fromisoformat(m[-1]).replace(tzinfo=UTC)
             if (datetime.now(UTC) - d).days >= 5:

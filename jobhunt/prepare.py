@@ -1,5 +1,5 @@
 """Prepare the top-N queued jobs for application:
-  tailor a resume  ->  find contacts  ->  draft referral emails  ->  mark 'prepared'.
+  tailor a resume  ->  find contacts  ->  draft referral emails  ->  mark 'resume_ready'.
 
 Usage:
     python -m jobhunt.prepare --top 10 --min-score 60
@@ -58,7 +58,7 @@ def run(root: str | Path = ".", top: int = 10, min_score: int = 0):
                 drafts.append(d)
         entry["outreach"] = drafts
 
-        store.set_status(j.key(), "prepared")
+        store.set_status(j.key(), "resume_ready")
         manifest.append(entry)
         log.info("prepared %s (%s) | resume=%s | ATS match=%d%% (%d/%d kw; missing: %s) | "
                  "contacts=%d (alumni=%s)",
