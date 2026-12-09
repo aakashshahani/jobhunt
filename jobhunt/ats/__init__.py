@@ -22,7 +22,7 @@ TIMEOUT = 25
 HEADERS = {"User-Agent": "job-hunt-sourcer/0.1 (+personal use)"}
 
 
-FAILED: list[str] = []  # boards that failed after retries (shown in the report)
+FAILED: list[str] = []  # boards that failed in the last fetch_all (shown in the report)
 
 
 def _get(url: str, attempts: int = 3):
@@ -161,12 +161,19 @@ _FETCHERS = {"greenhouse": fetch_greenhouse, "lever": fetch_lever, "ashby": fetc
 def fetch_all(companies: dict, workers: int = 12) -> list[Job]:
     """companies: {'greenhouse': [tokens...], 'lever': [...], 'ashby': [...]}.
     Boards are fetched in parallel (I/O-bound; ~12 concurrent is polite)."""
+    FAILED.clear()  # a board that failed yesterday is not failing today
     tasks = [(ats, fetch, token) for ats, fetch in _FETCHERS.items()
              for token in companies.get(ats, []) or []]
 
     def _one(t):
         ats, fetch, token = t
-        got = fetch(token)
+        # one malformed board ({"jobs": null}) must not abort every other board
+        try:
+            got = fetch(token)
+        except Exception as e:  # noqa: BLE001
+            log.warning("%s %s failed: %s", ats, token, e)
+            FAILED.append(f"{ats}:{token} (error)")
+            return []
         if got:
             log.info("%-11s %-22s %3d jobs", ats, token, len(got))
         return got

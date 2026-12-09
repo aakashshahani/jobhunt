@@ -1,4 +1,5 @@
 """Cross-board de-duplication and the Hong Kong location check."""
+import pytest
 import yaml
 
 from jobhunt import filters
@@ -27,3 +28,64 @@ def test_hk_locations():
     assert hk("Science Park, Tai Po District") and hk("Kwun Tong") and hk("Hong Kong SAR")
     assert not hk("Aberdeen, United Kingdom") and not hk("Cambridge Science Park, UK") and not hk("Singapore")
     assert hk("", source="jobspy:seek") and not hk("", source="jobspy:linkedin")
+
+
+@pytest.fixture
+def offline(jobhunt_root, monkeypatch):
+    """pipeline.run with every network source stubbed out: returns (root, set_jobs)."""
+    from jobhunt import ats, bigtech, pipeline, score, sheets
+    (jobhunt_root / "config" / "companies.yaml").write_text("{}\n", encoding="utf-8")
+    for var in ("APIFY_TOKEN", "ANTHROPIC_API_KEY"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("JOBHUNT_RESUME_HK", str(jobhunt_root / "missing.tex"))
+    monkeypatch.setattr(sheets, "available", lambda: False)
+    monkeypatch.setattr(bigtech, "fetch_all", lambda companies: [])
+    monkeypatch.setattr(score, "score_jobs", lambda jobs, profile: 0)
+    state = {"jobs": [], "hook": None}
+
+    def fake_ats(companies):
+        if state["hook"]:
+            state["hook"]()
+        return list(state["jobs"])
+    monkeypatch.setattr(ats, "fetch_all", fake_ats)
+    return jobhunt_root, state, pipeline
+
+
+def test_failed_sources_are_per_run_and_cover_every_fetcher(offline):
+    from jobhunt import failures
+    root, state, pipeline = offline
+    failures.add("stale from an earlier run")
+    state["hook"] = lambda: failures.add("jobspy:indeed/software engineer")
+    s = pipeline.run(root)
+    assert s["failed_sources"] == ["jobspy:indeed/software engineer"]
+
+
+def test_ats_failures_reset_each_run_and_one_bad_board_is_isolated(monkeypatch):
+    from jobhunt import ats
+    ats.FAILED.append("https://boards-api.greenhouse.io/v1/boards/old/jobs?content=false")
+
+    def fetch(token):
+        if token == "bad":
+            raise TypeError("'NoneType' object is not iterable")
+        return [make_job(1)]
+    monkeypatch.setattr(ats, "_FETCHERS", {"greenhouse": fetch})
+    jobs = ats.fetch_all({"greenhouse": ["good", "bad"]})
+    assert len(jobs) == 1
+    assert ats.FAILED == ["greenhouse:bad (error)"]
+    ats.fetch_all({"greenhouse": ["good"]})
+    assert ats.FAILED == []
+
+
+def test_jobspy_query_failures_are_reported(monkeypatch):
+    import sys
+    import types
+
+    from jobhunt import failures, jobspy_source
+
+    def boom(**kw):
+        raise ConnectionError("reset")
+    monkeypatch.setitem(sys.modules, "jobspy", types.SimpleNamespace(scrape_jobs=boom))
+    monkeypatch.setattr(jobspy_source, "available", lambda: True)
+    failures.reset()
+    assert jobspy_source.fetch({"sites": ["indeed"], "queries": ["software engineer"]}) == []
+    assert failures.items() == ["jobspy:indeed/software engineer"]

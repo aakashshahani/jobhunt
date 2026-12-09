@@ -79,7 +79,8 @@ def generate(root: str | Path, run_summary: dict | None = None) -> str:
         ]
         if run_summary.get("failed_sources"):
             L.append(f"- ⚠️ **{len(run_summary['failed_sources'])} source(s) failed** (network?) — "
-                     "re-run later: " + ", ".join(u.split('/')[-2] if u.endswith('jobs?content=false')
+                     "re-run later: " + ", ".join(u if not u.startswith("http")
+                                                   else u.split('/')[-2] if u.endswith('jobs?content=false')
                                                    else u.split('/')[-1].split('?')[0]
                                                    for u in run_summary["failed_sources"]))
         if hk:

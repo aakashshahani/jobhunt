@@ -14,6 +14,7 @@ from pathlib import Path
 
 import yaml
 
+from . import failures
 from .apify_source import ApifySource, _parse_date
 from .models import Job
 
@@ -116,6 +117,7 @@ def fetch(cfg: dict, root: Path, token: str) -> list[Job]:
             items = src._run(cfg.get("actor", ACTOR), run_input)
         except Exception as e:  # noqa: BLE001
             log.warning("career-site run (%s) failed: %s", label, e)
+            failures.add(f"careersites/{label}")
             continue
         if len(items) >= base["limit"]:
             log.warning("career-site run (%s) hit limit=%d -> raise max_jobs_per_run or "

@@ -19,6 +19,7 @@ from datetime import UTC, datetime, timedelta
 import requests
 from dateutil import parser as dtparser
 
+from . import failures
 from .models import Job
 
 log = logging.getLogger("jobhunt.jobsdb")
@@ -96,6 +97,7 @@ def _search(params: dict, cutoff: datetime, max_pages: int) -> list[dict]:
             except Exception as e:  # noqa: BLE001
                 if attempt == 2:
                     log.warning("jobsdb search %s page %d FAILED: %s", params, page, e)
+                    failures.add(f"jobsdb/{params.get('keywords', params)} p{page}")
                 time.sleep(3 * (attempt + 1))
         if data is None:
             break

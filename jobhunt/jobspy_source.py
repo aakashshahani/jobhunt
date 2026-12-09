@@ -16,6 +16,7 @@ from datetime import UTC
 
 from dateutil import parser as dtparser
 
+from . import failures
 from .models import Job
 
 log = logging.getLogger("jobhunt.jobspy")
@@ -81,6 +82,7 @@ def fetch(cfg: dict) -> list[Job]:
                                  verbose=0)
             except Exception as e:  # noqa: BLE001
                 log.warning("jobspy %s / %r failed: %s", site, q, e)
+                failures.add(f"jobspy:{site}/{q}")
                 continue
             n = 0
             for _, r in df.iterrows():

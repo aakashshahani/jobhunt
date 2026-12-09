@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from . import ats, bigtech, careersites, filters, jdscan, jobsdb, jobspy_source, report, score, sheets
+from . import ats, bigtech, careersites, failures, filters, jdscan, jobsdb, jobspy_source, report, score, sheets
 from . import sponsorship as spons
 from .apify_source import ApifySource
 from .models import Job
@@ -71,6 +71,8 @@ def run(root: str | Path = ".", drop_non_sponsors: bool = False) -> dict:
     fcfg = _load_yaml(root / "config" / "filters.yaml")
 
     # 1. SOURCE ------------------------------------------------------------
+    failures.reset()
+    jobsdb.BLOCKED.clear()  # set by jobsdb.fetch; stale if JobsDB is off this run
     jobs = ats.fetch_all(companies)
     log.info("ATS boards: %d raw jobs", len(jobs))
 
@@ -172,7 +174,8 @@ def run(root: str | Path = ".", drop_non_sponsors: bool = False) -> dict:
         "drops": drops, "dropped_non_sponsors": dropped_ns,
         "dropped_jd_redflags": jd_dropped,
         "sponsorship_loaded": sp.loaded, "region": fcfg.get("region", "us"),
-        "failed_sources": list(ats.FAILED) + (["jobsdb (bot challenge)"] if jobsdb.BLOCKED else []),
+        "failed_sources": list(ats.FAILED) + failures.items()
+                          + (["jobsdb (bot challenge)"] if jobsdb.BLOCKED else []),
         "strict": drop_non_sponsors,
         "csv": str(out_csv),
     }

@@ -12,6 +12,7 @@ from datetime import UTC
 import requests
 from dateutil import parser as dtparser
 
+from . import failures
 from .models import Job
 
 log = logging.getLogger("jobhunt.bigtech")
@@ -45,6 +46,7 @@ def fetch_amazon(cfg: dict) -> list[Job]:
                 data = requests.get(url, headers=HEADERS, timeout=TIMEOUT).json()
             except Exception as e:  # noqa: BLE001
                 log.warning("amazon %r p%d failed: %s", q, p, e)
+                failures.add(f"amazon/{q} p{p}")
                 break
             jobs = data.get("jobs", [])
             if not jobs:
