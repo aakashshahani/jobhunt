@@ -238,3 +238,19 @@ def test_only_one_refresh_runs_at_a_time(server, monkeypatch):
     anyio.run(go)
     errors = [r for r in out if r.is_error]
     assert len(out) == 2 and len(errors) == 1 and "already running" in errors[0].content[0].text
+
+
+def test_employer_text_is_labelled_untrusted(server):
+    async def go():
+        async with Client(server) as c:
+            tools = {t.name: t for t in (await c.list_tools()).tools}
+            report = await c.read_resource("jobhunt://report")
+            filtered = await c.read_resource("jobhunt://filtered")
+            return tools, report.contents[0].text, filtered.contents[0].text
+    tools, report, filtered = anyio.run(go)
+    props = tools["get_job"].output_schema["properties"]
+    for field in ("title", "company", "location", "department", "notes", "description"):
+        assert "untrusted" in props[field].get("description", ""), field
+    assert report.startswith("> ") and "untrusted" in report.splitlines()[0]
+    assert filtered.startswith("> ") and "untrusted" in filtered.splitlines()[0]
+    assert tools["update_status"].annotations.destructive_hint is True
