@@ -12,8 +12,8 @@ import logging
 import re
 from concurrent.futures import ThreadPoolExecutor
 
+from .jdfetch import fetch_jd_text
 from .models import Job
-from .tailor import fetch_jd_text
 
 log = logging.getLogger("jobhunt.jdscan")
 

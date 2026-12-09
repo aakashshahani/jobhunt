@@ -133,14 +133,14 @@ def test_refresh_reports_a_structured_summary(server, monkeypatch):
 
 
 def test_unreadable_descriptions_are_not_reported_clean(server, jobhunt_root, monkeypatch):
-    from jobhunt import tailor
+    from jobhunt import jdfetch
     from jobhunt.store import Store
     store = Store(jobhunt_root / "data" / "jobs.db")
     key = [j.key() for j in store.fetch(status=None) if j.company_name == "Old Co"][0]
     store.db.execute("UPDATE jobs SET description='' WHERE key=?", (key,))
     store.db.commit()
     store.db.close()
-    monkeypatch.setattr(tailor, "fetch_jd_text", lambda job: f"{job.title} at {job.company_name}.")
+    monkeypatch.setattr(jdfetch, "fetch_jd_text", lambda job: f"{job.title} at {job.company_name}.")
     scan = result(call(server, "scan_job", {"key": key}))
     assert scan["scanned"] is False and scan["would_drop"] is False
     detail = result(call(server, "get_job", {"key": key}))

@@ -60,7 +60,7 @@ def _to_job(it: dict) -> Job:
         job_id=str(it.get("id")),
         posted_at=_iso(it.get("listingDate")),
         department=sub,
-        description="",  # full JD fetched later (tailor.fetch_jd_text) for survivors only
+        description="",  # full JD fetched later (jdfetch.fetch_jd_text) for survivors only
         remote=None,
     )
 

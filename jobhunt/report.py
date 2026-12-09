@@ -1,9 +1,6 @@
 """Human-readable 'morning briefing' — one Markdown file you skim with coffee:
-what got kept, from which site, the job id, sponsorship, ATS match, who to reach
-out to, and what got filtered out (and why).
-
-Written to output/report.md by the pipeline (sourcing view) and refreshed by
-`prepare` (adds ATS match + contacts + resume status).
+what got kept, from which site, the job id, sponsorship, fit, and what got
+filtered out (and why). Written to output/report.md by the pipeline.
 """
 from __future__ import annotations
 
@@ -42,7 +39,7 @@ def generate(root: str | Path, run_summary: dict | None = None) -> str:
     jobs = store.fetch(status=None, limit=None)              # newest/highest-fit first
     jobs = [j for j in jobs if j.status in ACTIVE]
 
-    # keep the run summary across prepare's report refresh
+    # keep the run summary so a later refresh of the report still shows it
     lr = root / "output" / "last_run.json"
     if run_summary is None and lr.exists():
         try:
@@ -52,14 +49,6 @@ def generate(root: str | Path, run_summary: dict | None = None) -> str:
     elif run_summary is not None:
         lr.parent.mkdir(parents=True, exist_ok=True)
         lr.write_text(json.dumps(run_summary), encoding="utf-8")
-
-    mani = {}
-    mp = root / "output" / "manifest.json"
-    if mp.exists():
-        try:
-            mani = {e["job"]: e for e in json.loads(mp.read_text(encoding="utf-8"))}
-        except Exception:  # noqa: BLE001
-            mani = {}
 
     now = datetime.now().strftime("%A %d %b %Y, %H:%M")
     L = ["# Job-Hunt Morning Briefing", f"_{now}_", ""]
@@ -101,29 +90,18 @@ def generate(root: str | Path, run_summary: dict | None = None) -> str:
     if not jobs:
         L.append("_Nothing fresh matched today. Re-run tomorrow (daily catches each day's drops)._")
     for i, j in enumerate(jobs, 1):
-        e = mani.get(j.key(), {})
-        gap = e.get("keyword_gap") or {}
-        ats = f"{gap['coverage_pct']}% ({len(gap.get('matched',[]))}/{gap.get('jd_keyword_count',0)} kw)" \
-            if gap else "—"
-        miss = ", ".join(gap.get("missing", [])[:6]) if gap else ""
-        contacts = e.get("contacts", [])
-        who = "; ".join(
-            f"{c.get('name','?')} ({c.get('title','')}{' · ALUMNI' if c.get('alumni') else ''})"
-            for c in contacts[:3]) or "_run prepare (contacts: LinkedIn alumni search)_"
         L += [
             f"### {i}. {j.company_name} — {j.title}",
             f"- **Site:** {_SITE.get(j.source, j.source)}  |  **Job ID:** `{j.job_id}`  "
-            f"|  **Posted:** {_age(str(e.get('posted_at','')) or (j.posted_at.isoformat() if j.posted_at else ''))}",
+            f"|  **Posted:** {_age(j.posted_at.isoformat() if j.posted_at else '')}",
             f"- **Location:** {j.location or '—'}"
             + ("" if hk else f"  |  **Sponsorship:** {_spons(j.sponsors_h1b)}")
             + (f"  |  **Category:** {j.department}" if hk and j.department else "")
             + ("  |  ⭐ entry-level title" if j.entry_signal else "")
             + f"  |  **Fit:** {j.fit_score if j.fit_score is not None else '—'}",
-            f"- **ATS match:** {ats}" + (f"  |  **add if you can:** {miss}" if miss else ""),
             f"- **Apply:** {j.url}",
             *(["- **JD:** not scanned (the description could not be fetched); check it for red flags"]
               if len(j.description or "") <= MIN_JD_CHARS else []),
-            f"- **Reach out to:** {who}",
             "",
         ]
 

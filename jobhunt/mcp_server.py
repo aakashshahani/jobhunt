@@ -231,7 +231,7 @@ def get_job(key: str, max_chars: int = 6000) -> JobDetail:
     store = _store()
     j = _job(store, key)
     if len(j.description or "") <= MIN_JD_CHARS:
-        from .tailor import fetch_jd_text
+        from .jdfetch import fetch_jd_text
         text = fetch_jd_text(j)
         # only cache a real description: a failed fetch returns a one-line stub, and
         # storing it would make every later scan look clean

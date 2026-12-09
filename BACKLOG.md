@@ -13,7 +13,7 @@
 - [ ] Applications: events table instead of regexing notes; elicitation to confirm 'applied';
       record which resume PDF was sent.
 - [ ] MCP depth: tool annotations (done), completions for job keys / bullet ids, resource templates.
-- [ ] Cut paid-key paths that never run (llm.py, score.py LLM part, outreach.py, prepare.py,
+- [x] Cut paid-key paths that never run (llm.py, score.py LLM part, outreach.py, prepare.py,
       contacts.py, tailor.py's LLM fill); move fetch_jd_text into its own module.
 - [ ] Briefing: one ranked table instead of 400 lines of empty fields.
 - [ ] README opening per the review; demo GIF later.

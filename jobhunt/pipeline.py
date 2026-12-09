@@ -146,11 +146,10 @@ def run(root: str | Path = ".", drop_non_sponsors: bool = False) -> dict:
     dropped_details += jd_details
 
     # 4. SCORE -------------------------------------------------------------
-    # free pre-ranking for every kept job; the paid scorer only runs with an API key
+    # free pre-ranking for every kept job; Claude's record_fit overrides it later
     resume_text = score.default_resume_text(fcfg.get("region", "us"))
     for j in kept:
         j.prescore = score.prescore(j, resume_text)
-    score.score_jobs(kept, root / "config" / "profile.md")
 
     # 5. STORE + PURGE + EXPORT --------------------------------------------
     store = Store(root / "data" / "jobs.db")

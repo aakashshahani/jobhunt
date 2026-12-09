@@ -33,14 +33,13 @@ def test_hk_locations():
 @pytest.fixture
 def offline(jobhunt_root, monkeypatch):
     """pipeline.run with every network source stubbed out: returns (root, set_jobs)."""
-    from jobhunt import ats, bigtech, pipeline, score, sheets
+    from jobhunt import ats, bigtech, pipeline, sheets
     (jobhunt_root / "config" / "companies.yaml").write_text("{}\n", encoding="utf-8")
     for var in ("APIFY_TOKEN", "ANTHROPIC_API_KEY"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setenv("JOBHUNT_RESUME_HK", str(jobhunt_root / "missing.tex"))
     monkeypatch.setattr(sheets, "available", lambda: False)
     monkeypatch.setattr(bigtech, "fetch_all", lambda companies: [])
-    monkeypatch.setattr(score, "score_jobs", lambda jobs, profile: 0)
     state = {"jobs": [], "hook": None}
 
     def fake_ats(companies):
@@ -113,3 +112,13 @@ def test_a_locked_queue_csv_does_not_stop_the_briefing(offline, monkeypatch):
     monkeypatch.setattr(Store, "export_csv", locked)
     pipeline.run(root)
     assert (root / "output" / "report.md").exists()
+
+
+def test_the_free_path_never_imports_a_paid_client():
+    import subprocess
+    import sys
+    code = ("import sys, jobhunt.pipeline, jobhunt.mcp_server; "
+            "bad = [m for m in ('anthropic', 'jobhunt.llm', 'jobhunt.tailor') if m in sys.modules]; "
+            "print(*bad); sys.exit(1 if bad else 0)")
+    r = subprocess.run([sys.executable, "-c", code], cwd=ROOT, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
