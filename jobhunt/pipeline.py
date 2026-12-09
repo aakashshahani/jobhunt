@@ -48,9 +48,11 @@ def _dedupe_cross_source(jobs: list[Job]) -> list[Job]:
     direct-board (Greenhouse/Lever/Ashby) posting of the same company+title.
     Distinct direct postings (e.g. same title in different cities) are all kept.
     """
-    # the key includes the city: a Singapore posting must not swallow the Hong Kong copy
+    # the key includes the city: a Singapore posting must not swallow the Hong Kong copy, and
+    # "San Jose, CA" is not "San Francisco, CA". Every HK district counts as one city.
     def key(j: Job) -> tuple:
-        return (_norm(j.company_name), _norm(j.title), _norm(j.location).split(" ")[0] if j.location else "")
+        city = "hk" if j.location and filters.is_hk(j, {}) else _norm((j.location or "").split(",")[0])
+        return (_norm(j.company_name), _norm(j.title), city)
     direct = {key(j) for j in jobs if _SRC_PREF.get(j.source, 0) >= 3}
     out, seen = [], set(direct)
     # non-direct sources, best first (JobsDB > LinkedIn/Indeed): the same job
@@ -150,13 +152,21 @@ def run(root: str | Path = ".", drop_non_sponsors: bool = False) -> dict:
         j.prescore = score.prescore(j, resume_text)
     score.score_jobs(kept, root / "config" / "profile.md")
 
-    # 5. STORE + EXPORT ----------------------------------------------------
+    # 5. STORE + PURGE + EXPORT --------------------------------------------
     store = Store(root / "data" / "jobs.db")
     new = store.upsert(kept)
+    # purge stale/invalid untouched rows before exporting, so the CSV and sheet match the db
+    purged = store.purge(fcfg)
+    if purged:
+        log.info("purged %d stale/invalid 'new' rows", purged)
     out_csv = root / "data" / "queue.csv"
-    total = store.export_csv(out_csv)
-    log.info("stored: %d new | %d total in db | exported %d rows -> %s",
-             new, total, total, out_csv)
+    try:
+        total = store.export_csv(out_csv)
+        log.info("stored: %d new | %d total in db | exported %d rows -> %s",
+                 new, total, total, out_csv)
+    except PermissionError:
+        # Excel holds the file open; the db and the briefing are what matter
+        log.warning("%s is open in another program; export skipped", out_csv)
 
     # 6. SHEET SYNC (optional) --------------------------------------------
     if sheets.available():
@@ -165,10 +175,7 @@ def run(root: str | Path = ".", drop_non_sponsors: bool = False) -> dict:
         except Exception as e:  # noqa: BLE001
             log.warning("sheet sync failed: %s", e)
 
-    # 7. PURGE stale/invalid untouched rows + write the morning briefing ---
-    purged = store.purge(fcfg)
-    if purged:
-        log.info("purged %d stale/invalid 'new' rows", purged)
+    # 7. MORNING BRIEFING ---------------------------------------------------
 
     summary = {
         "raw": len(jobs), "kept": len(kept), "new": new,

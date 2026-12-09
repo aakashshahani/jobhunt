@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import csv
+import os
 import sqlite3
 from datetime import UTC, datetime
 from pathlib import Path
@@ -174,8 +175,15 @@ class Store:
         rows = self.db.execute(q, params).fetchall()
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
-        with open(path, "w", newline="", encoding="utf-8") as f:
+        # write a temp file and swap it in: a file locked by Excel fails the swap, not halfway
+        tmp = path.with_name(path.name + ".tmp")
+        with open(tmp, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(_COLS)
             w.writerows(rows)
+        try:
+            os.replace(tmp, path)
+        except OSError:
+            tmp.unlink(missing_ok=True)
+            raise
         return len(rows)

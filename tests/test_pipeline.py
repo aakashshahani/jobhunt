@@ -89,3 +89,27 @@ def test_jobspy_query_failures_are_reported(monkeypatch):
     failures.reset()
     assert jobspy_source.fetch({"sites": ["indeed"], "queries": ["software engineer"]}) == []
     assert failures.items() == ["jobspy:indeed/software engineer"]
+
+
+def test_dedupe_key_is_the_city_not_its_first_word():
+    jobs = [make_job(1, source="greenhouse", company_name="Acme", title="SWE", location="San Francisco, CA"),
+            make_job(2, source="jobspy:linkedin", company_name="Acme", title="SWE", location="San Jose, CA"),
+            make_job(3, source="greenhouse", company_name="Acme", title="SWE", location="New York, NY"),
+            make_job(4, source="jobspy:indeed", company_name="Acme", title="SWE", location="New Jersey")]
+    assert len(_dedupe_cross_source(jobs)) == 4
+    hk = [make_job(5, source="jobspy:seek", company_name="Acme", title="SWE",
+                   location="Central and Western District, Hong Kong SAR"),
+          make_job(6, source="jobspy:linkedin", company_name="Acme", title="SWE", location="Hong Kong, Hong Kong SAR")]
+    assert [j.source for j in _dedupe_cross_source(hk)] == ["jobspy:seek"]
+
+
+def test_a_locked_queue_csv_does_not_stop_the_briefing(offline, monkeypatch):
+    from jobhunt.store import Store
+    root, state, pipeline = offline
+    state["jobs"] = [make_job(1)]
+
+    def locked(self, path, only_status=None):
+        raise PermissionError(13, "Permission denied", str(path))
+    monkeypatch.setattr(Store, "export_csv", locked)
+    pipeline.run(root)
+    assert (root / "output" / "report.md").exists()
