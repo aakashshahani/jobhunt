@@ -186,3 +186,27 @@ def test_model_names_do_not_hide_counts(lib):
     v = guard.check_rewrite(src.text.replace("benchmarking", "running Claude 20k-prompt batches, benchmarking"), [src])
     assert not v.ok and any("20000" in p for p in v.problems), v.problems
     assert numbers_in("Claude Sonnet 4.6, GPT-4.1, GPT-4o, GPT-4o-mini") == set()
+
+
+@pytest.mark.parametrize("rewrite,word", [
+    ("into Tally, used by customers.", "customers"),
+    ("deployed to production. It auto-posted invoices into Tally", "production"),
+    ("as a company-wide product-catalog sync into Tally", "company wide"),
+    ("described in a peer-reviewed paper", "peer reviewed"),
+    ("Managing a team, built a Python service into Tally", "managing"),
+    ("into Tally while mentoring interns", "mentoring"),
+    ("Spearheaded a Python service into Tally", "spearheaded"),
+    ("a customer-facing Python service into Tally", "customer"),
+    ("an end-to-end Python service into Tally", "end to end"),
+    ("outperforming the old Python service into Tally", "outperforming"),
+])
+def test_guard_rejects_escalation_word_forms(lib, rewrite, word):
+    src = lib.get("scholarlens.performance-efficiency")
+    v = guard.check_rewrite(rewrite, [src], "Python Tally")
+    assert not v.ok and any(f"'{word}'" in p for p in v.problems), v.problems
+
+
+def test_escalation_words_in_the_source_stay_allowed(lib):
+    src = lib.get(_P)
+    assert guard.check_rewrite(src.text, [src]).ok
+    assert guard.check_rewrite(src.text.replace("still running in production", "still in production use."), [src]).ok

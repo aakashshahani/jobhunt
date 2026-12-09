@@ -85,11 +85,14 @@ def check_phrases(text: str) -> list[str]:
 
 # Words that raise a claim: a rewording may only use them if a source already does.
 # "Built X" must not become "Led a team that built X" or "shipped X to production users".
+# Patterns run on _words() text: lowercase, hyphens as spaces, so any word form or spelling matches.
 ESCALATIONS = [
-    "led", "lead", "leading", "managed", "manager", "mentored", "supervised", "owned", "ownership",
-    "founded", "co-founded", "launched", "production", "customers", "clients", "users", "revenue",
-    "profit", "patent", "award", "promoted", "head of", "team of", "company-wide", "enterprise",
-    "published", "peer-reviewed", "state of the art", "state-of-the-art", "first",
+    r"led", r"lead\w*", r"manag\w*", r"mentor\w*", r"supervis\w*", r"owned", r"owner\w*",
+    r"(?:co )?founded", r"launch\w*", r"prod", r"production\w*", r"customer\w*", r"clients", r"users",
+    r"user facing", r"revenue", r"profit\w*", r"patent\w*", r"award\w*", r"promoted", r"head of", r"headed",
+    r"spearhead\w*", r"oversaw", r"oversee\w*", r"single handedly", r"team of", r"company wide",
+    r"enterprise", r"cross functional", r"end to end", r"exceed\w*", r"surpass\w*", r"outperform\w*",
+    r"published", r"peer reviewed", r"state of the art", r"first",
 ]
 # names: "PyTorch", "AWS", "S3", and any capitalized word that is not the first word of the
 # bullet ("Google", "Vertex"); the first word is a verb like "Built"
@@ -98,14 +101,20 @@ _NAME = re.compile(r"(?<![\w.])(?:[A-Z][A-Za-z0-9]*[A-Z0-9][A-Za-z0-9+#.]*|[A-Z]
 
 
 def _words(text: str) -> str:
-    return " " + re.sub(r"[^a-z0-9+#.]+", " ", text.lower()) + " "
+    # a "." ends a word unless a letter or digit follows ("customers." vs "0.79", "node.js")
+    return " " + re.sub(r"[^a-z0-9+#.]+|\.(?![a-z0-9])", " ", text.lower()) + " "
 
 
 def check_escalation(rewrite: str, sources: list[Bullet]) -> list[str]:
     src = _words(" ".join(b.text for b in sources))
     new = _words(rewrite)
-    return [f"'{w}' raises the claim and is not in the source bullet(s)"
-            for w in ESCALATIONS if f" {w} " in new and f" {w} " not in src]
+    problems = []
+    for pat in ESCALATIONS:
+        word = re.compile(rf"(?<= )(?:{pat})(?= )")
+        m = word.search(new)
+        if m and not word.search(src):
+            problems.append(f"'{m.group(0)}' raises the claim and is not in the source bullet(s)")
+    return problems
 
 
 def check_terms(rewrite: str, sources: list[Bullet], allowed_text: str = "") -> list[str]:
