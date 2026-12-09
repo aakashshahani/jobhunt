@@ -44,9 +44,9 @@ def _norm(s: str) -> str:
 
 
 def _dedupe_cross_source(jobs: list[Job]) -> list[Job]:
-    """Drop ONLY aggregator (LinkedIn/Indeed) postings that duplicate a
-    direct-board (Greenhouse/Lever/Ashby) posting of the same company+title.
-    Distinct direct postings (e.g. same title in different cities) are all kept.
+    """Collapse non-direct postings (JobsDB, LinkedIn, Indeed...) of the same company, title and
+    city: a copy of a direct-board posting is dropped, and among the boards only the best copy is
+    kept. Direct postings (Greenhouse/Lever/Ashby...) are all kept, even same title and city.
     """
     # the key includes the city: a Singapore posting must not swallow the Hong Kong copy, and
     # "San Jose, CA" is not "San Francisco, CA". Every HK district counts as one city.

@@ -3,7 +3,7 @@
 A job-search pipeline with an MCP server on top, so Claude can run the search.
 
 The pipeline does the mechanical work for free: it pulls new postings from company job boards
-(Greenhouse, Lever, Ashby), big-tech career APIs, JobsDB, LinkedIn and Indeed, removes
+(Greenhouse, Lever, Ashby), an Amazon career API (US profile), JobsDB, LinkedIn and Indeed, removes
 duplicates across boards, drops senior or stale roles, and reads every job description it can
 fetch for red flags (no visa sponsorship, citizens only, security clearance, "Cantonese required",
 5+ years); a description it cannot fetch is kept and marked unscanned.
@@ -58,7 +58,7 @@ fit scores, notes, statuses, and a compiled one-page resume per job.
 Resources: `jobhunt://profile`, `jobhunt://library`, `jobhunt://report` (latest briefing), `jobhunt://filtered` (every dropped job with the rule and quoted evidence).
 Prompts: `triage` (score and shortlist today's jobs) and `tailor` (build a reviewed resume for one job).
 
-## A model cannot add numbers to the resume
+## A claim guard checks every rewording
 
 Letting a model write a resume is risky: it rounds numbers up, invents a metric that sounds
 plausible, or brings back a claim that was already checked and removed. So `build_resume` does
@@ -67,11 +67,16 @@ written and fact-checked by hand), plus optional rewordings, and the rewordings 
 `guard.py` before anything compiles:
 
 - **Numbers:** every number in a rewording must appear in the bullet it rewrites. "15,000
-  transactions" cannot become "20,000", and "99.9% uptime" cannot appear from nowhere. Model and
+  transactions" cannot become "20,000", and "99.9% uptime" cannot appear from nowhere. Quantity
+  words ("millions", "dozens", "half", "sevenfold") need a source that uses them too. Model and
   version names (GPT-4.1, Claude Sonnet 4.6) are ignored so they do not count as claims.
-- **Wording:** phrases that failed a fact check are banned everywhere on the page, for example
-  "published" for a paper under review, or "replacing a 5-person team" for automation that
-  removed manual work.
+- **Wording:** phrases that failed a fact check are banned, for example "published" for a paper
+  under review, or "replacing a 5-person team" for automation that removed manual work. A few
+  rules apply only to the role they are about.
+- **Claim words and terms:** "led", "production", "customers" and the like, and technologies or
+  names, must come from the source bullets; a tool named only in the skills block passes with a
+  warning. Characters outside plain ASCII must be in the source (a zero-width space cannot hide
+  a digit).
 - **Retired bullets:** bullets marked retired in the library cannot be used at all.
 - **One page:** the PDF is compiled and rejected unless it is exactly one page, and its text
   layer is checked the way an applicant tracking system reads it (contact details present,
@@ -83,39 +88,55 @@ written and fact-checked by hand), plus optional rewordings, and the rewordings 
 ok: false
  - number 99.9 is not in the source bullet(s) premium.automation-impact
  - number 20000 is not in the source bullet(s) premium.automation-impact
- - banned wording (say 'eliminating manual entry for', never 'replacing N people')
+ - banned wording (say 'eliminating manual entry for', never 'replacing N people'): 'replacing a 5 person'
+review_question: (a strict fact-check question with the source and the rewording)
 ```
 
 
 ### Limits
 
 Rules cannot read meaning, so the guard works in two layers. The rules reject added numbers (with
-magnitudes: "15k", "fifteen thousand", "doubled"), rounding that claims more precision than the
+magnitudes: "15k", "fifteen thousand", "doubled") and quantity words ("millions"), rounding that claims more precision than the
 source ("0.80" from 0.788), technologies or names that are in neither the source nor the skills block
 ("on Kubernetes", "Google"), and words that raise a claim the source does not make ("led",
 "production", "customers"). Then `check_bullet` returns a strict fact-check question the calling
 model must answer before using the rewording. That second layer is the model checking its own
 work, so it is weaker than the rules; a fully independent judge would need a second model call.
+The rules compare bare numbers, so a number moved to another unit ("per month" to "per day") or
+swapped between two facts in the same bullet still passes them; the review question is what
+catches that.
 
 ## Setup
 
 ```bash
-python -m venv .venv && .venv/Scripts/activate        # or source .venv/bin/activate
+python -m venv .venv
+.venv/Scripts/activate                 # PowerShell: .venv\Scripts\Activate.ps1; macOS/Linux: source .venv/bin/activate
 pip install -e ".[sources,dev]"
-python run.py                                          # fill the queue once
-claude mcp add jobhunt --scope user -- jobhunt-mcp     # Claude Code
+cp config/profile.example.md config/profile.md   # then write your own profile
+python run.py                          # fill the queue once
+claude mcp add jobhunt --scope user -e JOBHUNT_ROOT=C:/path/to/job-hunt -- C:/path/to/job-hunt/.venv/Scripts/jobhunt-mcp
 ```
 
-For Claude Desktop, add to `claude_desktop_config.json`:
+For Claude Desktop, add to `claude_desktop_config.json` (the venv's executable, by full path):
 
 ```json
-{ "mcpServers": { "jobhunt": { "command": "jobhunt-mcp",
+{ "mcpServers": { "jobhunt": { "command": "C:/path/to/job-hunt/.venv/Scripts/jobhunt-mcp.exe",
   "env": { "JOBHUNT_ROOT": "C:/path/to/job-hunt" } } } }
 ```
 
-Resume building needs `pdflatex` (MiKTeX or TeX Live) and reads the content library from
-`JOBHUNT_MASTER_PROMPT`. Sources that need keys (Apify for LinkedIn career sites, Google Sheets
-sync) switch on when their key is in `.env`; everything else runs with no keys at all.
+The server exits at start if `JOBHUNT_ROOT` has no `config/filters.yaml`. Resume building needs
+`pdflatex` (MiKTeX or TeX Live).
+
+| Variable | Used by | Default |
+|---|---|---|
+| `JOBHUNT_ROOT` | MCP server: config, database, output | the repo, in an editable install |
+| `JOBHUNT_MASTER_PROMPT` | content library and LaTeX template | `~/OneDrive/Desktop/Aakash_Master_Resume_Prompt.txt` |
+| `JOBHUNT_RESUME_US`, `JOBHUNT_RESUME_HK` | base resume for `keyword_gap` and the pre-ranker | `~/OneDrive/Desktop/US_Resume/...`, `~/OneDrive/Desktop/HK_Resumes/...` |
+| `APIFY_TOKEN` | Apify LinkedIn and career-site sources (paid) | unset: skipped |
+| `GOOGLE_SERVICE_ACCOUNT_JSON`, `JOBHUNT_SHEET_ID` | optional Google Sheets sync | unset: skipped |
+
+`run.py` reads keys from `.env`. `refresh_jobs` in the MCP server does not load `.env`, so a
+refresh started by Claude never switches on a paid source; everything it runs needs no keys.
 
 ## Configuration
 
@@ -129,12 +150,13 @@ sync) switch on when their key is in `.env`; everything else runs with no keys a
 ## Tests
 
 ```bash
-pytest -q      # 108 tests
+pytest -q
 ruff check .
 ```
 
 The MCP tests drive the server the way Claude does, through an in-memory MCP client session
 against a seeded database: search, scan with evidence, fit and status round trips, guard
 rejections, resources and prompts. The resume tests assemble US and Hong Kong variants from
-bullet ids and compile one with LaTeX. CI runs the suite on Python 3.11 to 3.13, plus a job that
-installs TeX Live and checks a resume compiles to one page.
+bullet ids and compile one with LaTeX. CI runs the suite on Python 3.11 to 3.13, a job with the
+pinned JobSpy for the LinkedIn rate-limit test, and a job that installs TeX Live and checks a
+resume compiles to one page.

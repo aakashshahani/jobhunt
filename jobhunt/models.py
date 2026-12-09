@@ -25,8 +25,8 @@ class Job:
     posted_at: datetime | None = None   # tz-aware UTC when known
     remote: bool | None = None
     department: str = ""
-    description: str = ""                   # JD text if the source provides it
-                                            # (transient; used for the JD scan, not stored)
+    description: str = ""                   # JD text if the source provides it, or
+                                            # fetched for the JD scan; stored in the db
 
     # enrichment (filled downstream)
     sponsors_h1b: bool | None = None     # True/False/None(unknown)

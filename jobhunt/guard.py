@@ -1,14 +1,18 @@
 """Claim guard: what an LLM may and may not write onto Aakash's resume.
 
 A model tailoring a resume is allowed to choose library bullets and to reword
-them for a job description. It is not allowed to add facts. Two checks enforce
-that mechanically, so the guarantee does not depend on the model behaving:
+them for a job description. It is not allowed to add facts. These checks catch
+the common ways a rewording adds one; they compare words and numbers, not meaning:
 
-1. Numbers. Every number in a rewrite must appear in the bullet(s) it rewrites.
-   "Cut latency 28x" cannot become "Cut latency 30x", and "15,000 transactions"
-   cannot grow a "99.9% uptime" it never had.
-2. Phrases. Wording the master prompt bans (claims that failed fact checks or
-   that read as inflated) is rejected wherever it appears.
+1. Characters. Anything beyond printable ASCII must already be in a source.
+2. Numbers. Every number in a rewrite must appear in the bullet(s) it rewrites
+   ("Cut latency 28x" cannot become 30x); quantity words ("millions", "half")
+   need a source that uses them too.
+3. Phrases. Wording that failed a fact check is rejected (some rules only for one role).
+4. Claim words. "led", "production", "customers"... only if a source says them.
+5. Terms. Technologies and names must come from the sources or the skills block;
+   one taken only from the skills block passes with a warning.
+6. Retired sources and length.
 """
 from __future__ import annotations
 

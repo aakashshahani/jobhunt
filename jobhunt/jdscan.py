@@ -2,7 +2,9 @@
 a posting at a sponsoring company can still say "no visa sponsorship" or require
 citizenship / clearance. Runs on the (small) filtered set, fetching each JD once.
 
-Hard-drop flags: no_sponsorship, citizen_only, clearance. Others just annotate.
+Every check listed in the region's jd_checks drops the job (US: no_sponsorship,
+citizen_only, clearance, too_senior; HK: language_required, too_senior), with the
+quoted sentence as evidence. A description that cannot be fetched is kept, unscanned.
 """
 from __future__ import annotations
 
