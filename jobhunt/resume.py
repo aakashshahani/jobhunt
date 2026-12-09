@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -305,28 +306,35 @@ def build(lib: Library, master_text: str, spec: ResumeSpec, out_dir: str | Path,
     if not exe:
         res.problems.append("pdflatex not found (install MiKTeX or TeX Live)")
         return res
-    log = ""
-    for _ in range(2):
-        r = subprocess.run([exe, "-interaction=nonstopmode", tex_path.name], cwd=out,
-                           capture_output=True, timeout=180)
-        log = r.stdout.decode("utf-8", "replace")
-    # TeX wraps its console output at 79 columns, so a long file name pushes "(1 page"
-    # onto the next line: match across the line break
-    m = re.search(r"Output written on .*?\((\d+)\s+pages?", log, re.S)
-    if not m:
+    # compile in a private temp dir, then move the PDF in: two builds with the same name
+    # (or a crashed one) never leave each other's output behind
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copy(tex_path, Path(tmp) / tex_path.name)
+        log = ""
+        try:
+            for _ in range(2):
+                r = subprocess.run([exe, "-interaction=nonstopmode", tex_path.name], cwd=tmp,
+                                   capture_output=True, timeout=180)
+                log = r.stdout.decode("utf-8", "replace")
+        except subprocess.TimeoutExpired:
+            res.problems.append("pdflatex timed out after 180s (MiKTeX may be waiting to install a package)")
+            return res
+        # TeX wraps its console output at 79 columns, so a long file name pushes "(1 page"
+        # onto the next line: match across the line break
+        m = re.search(r"Output written on .*?\((\d+)\s+pages?", log, re.S)
+        # nonstopmode writes a PDF past most errors; a page with an error in it is not a resume
         err = re.findall(r"(?m)^! .*$", log)
-        res.problems.append("LaTeX failed: " + (err[0] if err else "no PDF written"))
-        return res
-    res.pages = int(m.group(1))
-    res.pdf_path = str(out / f"{name}.pdf")
+        if err or not m:
+            res.problems.append("LaTeX failed: " + (err[0] if err else "no PDF written"))
+            return res
+        res.pages = int(m.group(1))
+        res.pdf_path = str(out / f"{name}.pdf")
+        shutil.move(str(Path(tmp) / f"{name}.pdf"), res.pdf_path)
     if res.pages != 1:
         res.problems.append(f"resume is {res.pages} pages; drop a project bullet, shorten a bullet, "
                             "or set font_size to 10.5pt")
     res.text_layer = _text_layer(Path(res.pdf_path))
     res.warnings += ats_check(res.text_layer, spec.region)
-    for f in out.glob(f"{name}.*"):
-        if f.suffix in (".aux", ".log", ".out"):
-            f.unlink(missing_ok=True)
     res.ok = not res.problems
     return res
 

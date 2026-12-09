@@ -167,3 +167,38 @@ def test_skills_block_tools_in_a_rewrite_are_warned(lib, master_text):
                                         "Built an unattended Python service on AWS that auto-posted transactions into Tally"})
     _, problems = assemble(lib, master_text, spec, warnings)
     assert not problems and any("'aws'" in w for w in warnings), (problems, warnings)
+
+
+class _Run:
+    def __init__(self, log):
+        self.stdout = log.encode()
+
+
+def _fake_latex(monkeypatch, behaviour):
+    from jobhunt import resume
+    monkeypatch.setattr(resume, "pdflatex_path", lambda: "pdflatex")
+    monkeypatch.setattr(resume.subprocess, "run", behaviour)
+
+
+def test_pdflatex_timeout_is_a_clear_problem(lib, master_text, tmp_path, monkeypatch):
+    import subprocess
+
+    def hang(cmd, **kw):
+        raise subprocess.TimeoutExpired(cmd, 180)
+    _fake_latex(monkeypatch, hang)
+    res = build(lib, master_text, ResumeSpec(**GOOD), tmp_path, name="t")
+    assert not res.ok and any("timed out" in p for p in res.problems), res.problems
+
+
+def test_latex_errors_fail_the_build_even_with_a_pdf(lib, master_text, tmp_path, monkeypatch):
+    seen = []
+
+    def broken(cmd, cwd=None, **kw):
+        seen.append(cwd)
+        return _Run("! Undefined control sequence.\nl.42 \foo\nOutput written on t.pdf (1 page, 100 bytes).")
+    _fake_latex(monkeypatch, broken)
+    res = build(lib, master_text, ResumeSpec(**GOOD), tmp_path / "out", name="t")
+    assert not res.ok and any("Undefined control sequence" in p for p in res.problems), res.problems
+    # compiled in a private temp dir, so two builds with the same name cannot overwrite each other
+    assert seen and all(str(c) != str(tmp_path / "out") for c in seen)
+    assert (tmp_path / "out" / "t.tex").exists()
