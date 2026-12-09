@@ -378,6 +378,12 @@ def check_bullet(rewrite: str, source_ids: list[str]) -> Verdict:
         sources = [lib.get(i) for i in source_ids]
     except KeyError as e:
         return Verdict(ok=False, problems=[str(e)])
+    if not sources:
+        return Verdict(ok=False, problems=["give at least one source bullet id"])
+    # same rule as build_resume: facts may only merge within one role or project
+    other = [b for b in sources if b.section != sources[0].section]
+    if other:
+        return Verdict(ok=False, problems=[f"cannot merge {b.id} from another section ({b.section})" for b in other])
     v = guard.check_rewrite(rewrite, sources, skills)
     return Verdict(ok=v.ok, problems=v.problems,
                    review_question=MEANING_PROMPT.format(source="\n".join(b.text for b in sources), rewrite=rewrite))

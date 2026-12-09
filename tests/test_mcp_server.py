@@ -161,3 +161,12 @@ def test_rules_reject_and_the_meaning_question_is_returned(server):
     assert not out["ok"] and any("'led'" in p for p in out["problems"])
     assert "Led a team posting 15,000 transactions" in out["review_question"]
     assert "SOURCE" in out["review_question"]
+
+
+def test_check_bullet_needs_sources_from_one_section(server):
+    none = result(call(server, "check_bullet", {"rewrite": "Built a Python service", "source_ids": []}))
+    assert not none["ok"] and any("at least one source" in p for p in none["problems"])
+    mixed = result(call(server, "check_bullet", {"rewrite": "Built a Python service",
+                                                 "source_ids": ["premium.automation-impact",
+                                                                "scholarlens.technical-depth"]}))
+    assert not mixed["ok"] and any("another section" in p for p in mixed["problems"])

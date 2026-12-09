@@ -146,3 +146,15 @@ def test_scoped_banned_wording_is_checked_per_bullet(lib, master_text):
                                         "Built an unattended Python service into Tally with a 30-test suite"})
     _, problems = assemble(lib, master_text, spec)
     assert any("no test suite" in p for p in problems), problems
+
+
+def test_experience_bullets_must_belong_to_their_role(lib, master_text):
+    spec = ResumeSpec(experience={"cssai": ["premium.automation-impact", "scholarlens.performance-efficiency"],
+                                  "premium": ["cssai.industry-model-result-rigor"],
+                                  "bogus": ["usf.ml-deep-learning"]},
+                      projects=GOOD["projects"])
+    _, problems = assemble(lib, master_text, spec)
+    assert any("premium.automation-impact does not belong to cssai" in p for p in problems), problems
+    assert any("cssai.industry-model-result-rigor does not belong to premium" in p for p in problems)
+    assert any("bogus" in p for p in problems)
+    assert not assemble(lib, master_text, ResumeSpec(**GOOD))[1]

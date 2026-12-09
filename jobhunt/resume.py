@@ -176,6 +176,9 @@ def assemble(lib: Library, master_text: str, spec: ResumeSpec) -> tuple[str, lis
     # is a mistake.
     if not spec.experience:
         problems.append("choose bullets for at least one role")
+    for sid in spec.experience:
+        if sid not in EXPERIENCE_ORDER:
+            problems.append(f"unknown role {sid!r} (roles: {', '.join(EXPERIENCE_ORDER)})")
     for sid in EXPERIENCE_ORDER:
         tag = _PLACEHOLDER[sid]
         pat = re.compile(r"( *)\\resumeItemListStart\n(?:.*BULLET_" + tag + r"_\d.*\n)+\s*\\resumeItemListEnd")
@@ -187,6 +190,9 @@ def assemble(lib: Library, master_text: str, spec: ResumeSpec) -> tuple[str, lis
             role = re.compile(r" *\\resumeSubheading\n(?:(?!\\resumeSubheading).)*?" + re.escape(m.group(0)) + r"\n?", re.S)
             tex = role.sub("", tex, count=1)
             continue
+        for bid in spec.experience[sid]:
+            if not bid.startswith(sid + "."):
+                problems.append(f"{bid} does not belong to {sid}")
         lines = [t for t in (_bullet_tex(lib, b, spec, problems) for b in spec.experience[sid]) if t]
         if not lines:
             problems.append(f"no bullets chosen for {sid}; drop it from experience to leave the role off")
