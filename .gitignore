@@ -36,3 +36,6 @@ dist/
 *.log
 *.out
 docs/INTERVIEW_GUIDE.md
+
+# personal notes for Claude Code; never committed
+CLAUDE.local.md
