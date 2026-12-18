@@ -69,7 +69,7 @@ def test_fit_status_and_tracker_round_trip(server):
     assert j["fit_score"] == 88
     assert call(server, "record_fit", {"key": key, "score": 140}).is_error
     j = result(call(server, "update_status", {"key": key, "status": "shortlisted", "note": "apply this week"}))
-    assert j["status"] == "shortlisted"
+    assert j["changed"] and j["job"]["status"] == "shortlisted"
     detail = result(call(server, "get_job", {"key": key}))
     assert "fit 88: LLM agents in Python" in detail["notes"] and "shortlisted: apply this week" in detail["notes"]
     t = result(call(server, "tracker"))
@@ -178,7 +178,8 @@ def test_check_bullet_needs_sources_from_one_section(server):
 def test_applied_without_a_note_still_gets_a_follow_up(server, jobhunt_root):
     from jobhunt.store import Store
     key = result(call(server, "search_jobs", {"query": "alpha"}))[0]["key"]
-    result(call(server, "update_status", {"key": key, "status": "applied"}))
+    cid = result(call(server, "update_status", {"key": key, "status": "applied"}))["confirmation_id"]
+    result(call(server, "confirm_status", {"confirmation_id": cid}))
 
     def backdate(days):
         # move the stamp update_status wrote; there must be one even without a note
@@ -276,3 +277,23 @@ def test_job_text_reaches_the_model_fenced(server):
     assert detail["description"].startswith("<untrusted-data nonce=")
     bank = result(call(server, "scan_job", {"key": jobs["Beta Bank"]}))
     assert bank["flags"]["language_required"][0].startswith("<untrusted-data nonce=")
+
+
+def test_applied_needs_a_separate_confirmation(server):
+    key = result(call(server, "search_jobs", {"query": "alpha"}))[0]["key"]
+    held = result(call(server, "update_status", {"key": key, "status": "applied", "note": "via site"}))
+    assert not held["changed"] and held["job"]["status"] != "applied" and held["confirmation_id"]
+    assert result(call(server, "get_job", {"key": key}))["status"] != "applied"
+    assert call(server, "confirm_status", {"confirmation_id": "made-up"}).is_error
+    done = result(call(server, "confirm_status", {"confirmation_id": held["confirmation_id"]}))
+    assert done["changed"] and done["job"]["status"] == "applied"
+    # an id works once
+    assert call(server, "confirm_status", {"confirmation_id": held["confirmation_id"]}).is_error
+
+
+def test_an_expired_confirmation_is_refused(server, monkeypatch):
+    key = result(call(server, "search_jobs", {"query": "alpha"}))[0]["key"]
+    cid = result(call(server, "update_status", {"key": key, "status": "referral_sent"}))["confirmation_id"]
+    real = mcp_server.time.monotonic
+    monkeypatch.setattr(mcp_server.time, "monotonic", lambda: real() + mcp_server.CONFIRM_TTL_SECONDS + 1)
+    assert call(server, "confirm_status", {"confirmation_id": cid}).is_error
