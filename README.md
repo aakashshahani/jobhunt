@@ -118,20 +118,21 @@ review_question: (a strict fact-check question with the source and the rewording
 Rules cannot read meaning, so the guard works in two layers. The rules reject added numbers (with
 magnitudes: "15k", "fifteen thousand", "doubled") and quantity words ("millions"), rounding that claims more precision than the
 source ("0.80" from 0.788), technologies or names that are in neither the source nor the skills block
-("on Kubernetes", "Google"), a changed unit, rate or metric, and a fixed list of words that raise
+("on Kubernetes", "Google"), a changed unit, rate or metric, a dropped condition ("in a load test", "in simulation", "on synthetic data"), and a fixed list of words that raise
 a claim the source does not make ("led", "production", "customers", "deployed"). Then `check_bullet` returns a strict fact-check question the calling
 model must answer before using the rewording. That second layer is the model checking its own
 work, so it is weaker than the rules; a fully independent judge would need a second model call.
 
-How well the rules work, from `python evals/guard_eval.py` on 56 invented rewordings:
+How well the rules work, from `python evals/guard_eval.py` on 72 invented rewordings:
 
 | Cases | Overstated, caught | Honest, wrongly blocked |
 |---|---|---|
 | Used while writing the rules | 11 of 11 | 0 of 5 |
 | Scored once, after the rules were final | 16 of 24 | 1 of 16 |
+| Dropped conditions, written before that rule and scored once after it | 8 of 8 | 0 of 8 |
 
 So expect the rules to miss some overstatements. The known misses are two facts swapped with each
-other, a dropped caveat ("in a load test"), a changed subject, and claims with no number or listed
+other, a condition the rule does not list, a changed subject, and claims with no number or listed
 word ("from scratch"). The set is small and written by the rules' author, so the rates are a rough
 guide. [ADR 1](docs/adr/0001-guard-compares-measures.md) has the reasoning.
 
