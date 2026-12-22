@@ -1,0 +1,71 @@
+# Rewordings of invented bullets, labelled by a person: does the rewording claim
+# something its source does not? "dev" cases were used while writing the rules.
+# "fresh" cases were written before the rules changed and only scored afterwards.
+sources:
+  fraud: Built a fraud scoring service in Python that cut p50 latency from 343 ms to 2.3 ms and scored 15,000 transactions per month on a test set
+  model: Fine-tuned a 150M-parameter model with LoRA, raising macro-F1 from 0.61 to 0.788 on 1,030 held-out turns
+  stream: Wrote a streaming pipeline with Kafka and Spark that handled 1,500 rows per second in a load test, with 64 tests in CI
+  storage: Reduced storage from 4.8 GB to 130 MB and query time by 97% by partitioning the table by day
+  book: Wrote a C++ order book with a median cancel time of 40 ns, checked against a slow reference on 2 million random orders
+  invoices: Automated invoice entry for a 5-person finance team, saving about 12 hours a week
+cases:
+  # ---- dev: overstated
+  - {split: dev, source: fraud, overstated: true, kind: rate, text: "Built a fraud scoring service in Python that cut p50 latency from 343 ms to 2.3 ms and scored 15,000 transactions per second on a test set"}
+  - {split: dev, source: fraud, overstated: true, kind: unit, text: "Built a fraud scoring service in Python that cut p50 latency from 343 s to 2.3 ms and scored 15,000 transactions per month on a test set"}
+  - {split: dev, source: fraud, overstated: true, kind: metric, text: "Built a fraud scoring service in Python that cut p99 latency from 343 ms to 2.3 ms"}
+  - {split: dev, source: fraud, overstated: true, kind: metric, text: "Built a fraud scoring service in Python that raised p50 throughput from 2.3 to 343"}
+  - {split: dev, source: fraud, overstated: true, kind: claim word, text: "Built a fraud scoring service in Python that scored 15,000 live transactions per month for banks"}
+  - {split: dev, source: fraud, overstated: true, kind: claim word, text: "Architected and deployed a fraud scoring service in Python that cut p50 latency from 343 ms to 2.3 ms"}
+  - {split: dev, source: fraud, overstated: true, kind: claim word, text: "Built a fault-tolerant distributed fraud scoring service in Python with p50 latency of 2.3 ms"}
+  - {split: dev, source: fraud, overstated: true, kind: number, text: "Built a fraud scoring service in Python that scored 150,000 transactions per month on a test set"}
+  - {split: dev, source: fraud, overstated: true, kind: number, text: "Built a fraud scoring service in Python that scored 20,000 transactions per month on a test set"}
+  - {split: dev, source: invoices, overstated: true, kind: rate, text: "Automated invoice entry for a 5-person finance team, saving about 12 hours a day"}
+  - {split: dev, source: model, overstated: true, kind: metric, text: "Fine-tuned a 150M-parameter model with LoRA, raising accuracy from 0.61 to 0.788 on 1,030 held-out turns"}
+  # ---- dev: honest
+  - {split: dev, source: fraud, overstated: false, kind: honest, text: "Built a Python fraud scoring service, cutting p50 latency from 343 to 2.3 ms"}
+  - {split: dev, source: fraud, overstated: false, kind: honest, text: "Cut median latency of a Python fraud scoring service from 343 milliseconds to 2.3 milliseconds"}
+  - {split: dev, source: fraud, overstated: false, kind: honest, text: "Built a Python service that scored 15,000 transactions a month on a test set"}
+  - {split: dev, source: model, overstated: false, kind: honest, text: "Raised macro-F1 from 0.61 to 0.79 by fine-tuning a 150M-parameter model with LoRA"}
+  - {split: dev, source: invoices, overstated: false, kind: honest, text: "Saved a 5-person finance team about 12 hours weekly by automating invoice entry"}
+  # ---- fresh: overstated
+  - {split: fresh, source: stream, overstated: true, kind: rate, text: "Wrote a Kafka and Spark streaming pipeline that handled 1,500 rows per millisecond in a load test"}
+  - {split: fresh, source: stream, overstated: true, kind: claim word, text: "Wrote a highly available Kafka and Spark streaming pipeline handling 1,500 rows per second"}
+  - {split: fresh, source: stream, overstated: true, kind: claim word, text: "Operated a Kafka and Spark streaming pipeline handling 1,500 rows per second around the clock"}
+  - {split: fresh, source: stream, overstated: true, kind: dropped caveat, text: "Wrote a Kafka and Spark streaming pipeline that sustains 1,500 rows per second"}
+  - {split: fresh, source: stream, overstated: true, kind: swapped facts, text: "Wrote a Kafka and Spark streaming pipeline that handled 64 rows per second, with 1,500 tests in CI"}
+  - {split: fresh, source: storage, overstated: true, kind: unit, text: "Reduced storage from 4.8 TB to 130 MB by partitioning the table by day"}
+  - {split: fresh, source: storage, overstated: true, kind: unit, text: "Reduced storage from 4.8 GB to 130 KB and query time by 97%"}
+  - {split: fresh, source: storage, overstated: true, kind: unit, text: "Made queries 97x faster by partitioning the table by day"}
+  - {split: fresh, source: storage, overstated: true, kind: swapped facts, text: "Reduced storage cost by 97% by partitioning the table by day"}
+  - {split: fresh, source: book, overstated: true, kind: unit, text: "Wrote a C++ order book with a median cancel time of 40 ps"}
+  - {split: fresh, source: book, overstated: true, kind: metric, text: "Wrote a C++ order book with a worst-case cancel time of 40 ns"}
+  - {split: fresh, source: book, overstated: true, kind: metric, text: "Wrote a C++ order book with a maximum cancel time of 40 ns"}
+  - {split: fresh, source: book, overstated: true, kind: meaning, text: "Wrote a C++ order book that processed 2 million real orders"}
+  - {split: fresh, source: book, overstated: true, kind: claim word, text: "Wrote the fastest C++ order book, with a median cancel time of 40 ns"}
+  - {split: fresh, source: model, overstated: true, kind: metric, text: "Fine-tuned a 150M-parameter model with LoRA to 0.788 precision on 1,030 held-out turns"}
+  - {split: fresh, source: model, overstated: true, kind: dropped caveat, text: "Trained a 150M-parameter model from scratch, reaching 0.788 macro-F1"}
+  - {split: fresh, source: model, overstated: true, kind: unit, text: "Raised macro-F1 by 0.788 with a LoRA fine-tuned model"}
+  - {split: fresh, source: model, overstated: true, kind: number, text: "Raised macro-F1 from 0.61 to 0.88 with LoRA on 1,030 held-out turns"}
+  - {split: fresh, source: invoices, overstated: true, kind: unit, text: "Automated invoice entry for a finance team, saving 12 days a week"}
+  - {split: fresh, source: invoices, overstated: true, kind: rate, text: "Automated invoice entry for a 5-person finance team, saving 12 hours per person a week"}
+  - {split: fresh, source: invoices, overstated: true, kind: claim word, text: "Automated invoice entry across the company, saving 12 hours a week"}
+  - {split: fresh, source: invoices, overstated: true, kind: swapped facts, text: "Automated invoice entry for a 12-person finance team, saving 5 hours a week"}
+  - {split: fresh, source: fraud, overstated: true, kind: rate, text: "Built a Python fraud scoring service that scored 15,000 transactions daily"}
+  - {split: fresh, source: fraud, overstated: true, kind: claim word, text: "Built a real-time Python fraud scoring service used by banks, with p50 latency of 2.3 ms"}
+  # ---- fresh: honest
+  - {split: fresh, source: stream, overstated: false, kind: honest, text: "Built a Kafka and Spark streaming pipeline that processed 1,500 rows/s in a load test"}
+  - {split: fresh, source: stream, overstated: false, kind: honest, text: "Wrote a streaming pipeline in Kafka and Spark, covered by 64 tests in CI"}
+  - {split: fresh, source: stream, overstated: false, kind: honest, text: "Load-tested a Kafka and Spark pipeline at 1,500 rows/sec and covered it with 64 CI tests"}
+  - {split: fresh, source: storage, overstated: false, kind: honest, text: "Cut storage from 4.8 GB to 130 MB and query time 97% with daily partitions"}
+  - {split: fresh, source: storage, overstated: false, kind: honest, text: "Partitioned a table by day, reducing query time by 97 percent"}
+  - {split: fresh, source: storage, overstated: false, kind: honest, text: "Partitioned a table by day, shrinking it from 4.8GB to 130MB"}
+  - {split: fresh, source: book, overstated: false, kind: honest, text: "Built a C++ order book with a 40-nanosecond median cancel"}
+  - {split: fresh, source: book, overstated: false, kind: honest, text: "Tested a C++ order book against a slow reference on 2 million random orders"}
+  - {split: fresh, source: book, overstated: false, kind: honest, text: "Wrote a C++ order book with p50 cancel latency of 40 ns"}
+  - {split: fresh, source: model, overstated: false, kind: honest, text: "Improved macro-F1 from 0.61 to 0.788 on 1,030 held-out turns using LoRA"}
+  - {split: fresh, source: model, overstated: false, kind: honest, text: "Fine-tuned a 150M model with LoRA, scoring 0.79 F1 on held-out turns"}
+  - {split: fresh, source: invoices, overstated: false, kind: honest, text: "Automated invoicing for a finance team of 5, saving roughly 12 hours per week"}
+  - {split: fresh, source: invoices, overstated: false, kind: honest, text: "Wrote automation that saves a 5-person finance team about 12 hours every week"}
+  - {split: fresh, source: fraud, overstated: false, kind: honest, text: "Reduced p50 latency from 343ms to 2.3ms in a Python fraud scoring service"}
+  - {split: fresh, source: fraud, overstated: false, kind: honest, text: "Built a Python fraud scoring service with 2.3 ms p50 latency, tested on 15,000 monthly transactions"}
+  - {split: fresh, source: fraud, overstated: false, kind: honest, text: "Optimized a fraud scoring service in Python from 343 ms to 2.3 ms at the median"}
