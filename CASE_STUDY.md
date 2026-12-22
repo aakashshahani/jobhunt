@@ -32,7 +32,7 @@ The model scores fit, picks bullets and proposes rewordings. Code decides:
 | That session's triage | three title-level matches dropped on quoted evidence (language, 3+ years of agent work, 5-10+ years); six scored; two shortlisted (92 and 74) | README "A real run" |
 | Guard on a real build | first resume came back at 2 pages and was rejected; after two bullets were shortened it compiled to one page with every number traceable | same session |
 | API spend | $0: the pipeline needs no keys, and `refresh_jobs` never loads `.env`, so a paid source cannot switch on from Claude | design, checked in `mcp_server.py` |
-| Tests | 212 passing, including the MCP tools driven through an in-memory client session | `pytest`, CI on Python 3.11 to 3.13 |
+| Tests | 215 passing, including the MCP tools driven through an in-memory client session | `pytest`, CI on Python 3.11 to 3.13 |
 
 ## Not measured
 
