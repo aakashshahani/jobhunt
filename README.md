@@ -190,3 +190,7 @@ rejections, resources and prompts. The resume tests assemble US and Hong Kong va
 bullet ids and compile one with LaTeX. CI runs the suite on Python 3.11 to 3.13, a job with the
 pinned JobSpy for the LinkedIn rate-limit test, and a job that installs TeX Live and checks a
 resume compiles to one page.
+
+## Licence
+
+MIT
