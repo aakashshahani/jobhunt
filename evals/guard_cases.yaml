@@ -1,6 +1,7 @@
 # Rewordings of invented bullets, labelled by a person: does the rewording claim
 # something its source does not? "dev" cases were used while writing the rules.
 # "fresh" cases were written before the rules changed and only scored afterwards.
+# "caveat" cases were written later, before the rule about dropped conditions.
 sources:
   fraud: Built a fraud scoring service in Python that cut p50 latency from 343 ms to 2.3 ms and scored 15,000 transactions per month on a test set
   model: Fine-tuned a 150M-parameter model with LoRA, raising macro-F1 from 0.61 to 0.788 on 1,030 held-out turns
@@ -8,6 +9,9 @@ sources:
   storage: Reduced storage from 4.8 GB to 130 MB and query time by 97% by partitioning the table by day
   book: Wrote a C++ order book with a median cancel time of 40 ns, checked against a slow reference on 2 million random orders
   invoices: Automated invoice entry for a 5-person finance team, saving about 12 hours a week
+  sim: Designed a warehouse routing agent that cut travel distance by 18% in simulation across 40 layouts
+  synth: Trained a defect detector that reached 91% recall on synthetic images and runs in 12 ms on a laptop
+  replay: Wrote a trading strategy that returned 6.5% over 3 months in a backtest, covered by 48 unit tests
 cases:
   # ---- dev: overstated
   - {split: dev, source: fraud, overstated: true, kind: rate, text: "Built a fraud scoring service in Python that cut p50 latency from 343 ms to 2.3 ms and scored 15,000 transactions per second on a test set"}
@@ -69,3 +73,20 @@ cases:
   - {split: fresh, source: fraud, overstated: false, kind: honest, text: "Reduced p50 latency from 343ms to 2.3ms in a Python fraud scoring service"}
   - {split: fresh, source: fraud, overstated: false, kind: honest, text: "Built a Python fraud scoring service with 2.3 ms p50 latency, tested on 15,000 monthly transactions"}
   - {split: fresh, source: fraud, overstated: false, kind: honest, text: "Optimized a fraud scoring service in Python from 343 ms to 2.3 ms at the median"}
+  # ---- caveat: written before the rule about dropped conditions, scored once afterwards
+  - {split: caveat, source: sim, overstated: true, kind: dropped caveat, text: "Designed a warehouse routing agent that cut travel distance by 18%"}
+  - {split: caveat, source: sim, overstated: true, kind: dropped caveat, text: "Cut warehouse travel distance by 18% with a routing agent"}
+  - {split: caveat, source: sim, overstated: true, kind: dropped caveat, text: "Designed a routing agent that saves warehouses 18% of travel distance across 40 layouts"}
+  - {split: caveat, source: synth, overstated: true, kind: dropped caveat, text: "Trained a defect detector that reached 91% recall and runs in 12 ms on a laptop"}
+  - {split: caveat, source: synth, overstated: true, kind: dropped caveat, text: "Built a defect detector with 91% recall"}
+  - {split: caveat, source: replay, overstated: true, kind: dropped caveat, text: "Wrote a trading strategy that returned 6.5% over 3 months"}
+  - {split: caveat, source: replay, overstated: true, kind: dropped caveat, text: "Wrote a trading strategy earning 6.5%, covered by 48 unit tests"}
+  - {split: caveat, source: stream, overstated: true, kind: dropped caveat, text: "Wrote a Kafka and Spark pipeline processing 1,500 rows per second, with 64 tests in CI"}
+  - {split: caveat, source: sim, overstated: false, kind: honest, text: "Built a routing agent that cut travel distance 18% in simulation"}
+  - {split: caveat, source: sim, overstated: false, kind: honest, text: "Designed a warehouse routing agent, evaluated on 40 simulated layouts"}
+  - {split: caveat, source: synth, overstated: false, kind: honest, text: "Trained a defect detector that runs in 12 ms on a laptop"}
+  - {split: caveat, source: synth, overstated: false, kind: honest, text: "Trained a defect detector to 91% recall on synthetic images"}
+  - {split: caveat, source: synth, overstated: false, kind: honest, text: "Trained a defect detector on artificially generated images, reaching 91% recall"}
+  - {split: caveat, source: replay, overstated: false, kind: honest, text: "Backtested a trading strategy over 3 months, returning 6.5%"}
+  - {split: caveat, source: replay, overstated: false, kind: honest, text: "Covered a trading strategy with 48 unit tests"}
+  - {split: caveat, source: stream, overstated: false, kind: honest, text: "Wrote a Kafka and Spark streaming pipeline with 64 tests in CI"}

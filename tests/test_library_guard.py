@@ -317,5 +317,7 @@ def test_guard_eval_does_not_get_worse():
     import guard_eval
     dev, fresh = guard_eval.rates(guard_eval.run("dev")), guard_eval.rates(guard_eval.run("fresh"))
     assert (dev["caught"], dev["overstated"], dev["wrongly_blocked"]) == (11, 11, 0)
-    assert fresh["caught"] >= 16 and fresh["overstated"] == 24
+    assert fresh["caught"] >= 18 and fresh["overstated"] == 24
+    caveat = guard_eval.rates(guard_eval.run("caveat"))
+    assert (caveat["caught"], caveat["overstated"], caveat["wrongly_blocked"]) == (8, 8, 0)
     assert fresh["wrongly_blocked"] <= 1 and fresh["honest"] == 16

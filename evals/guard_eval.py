@@ -1,7 +1,7 @@
 """How often does the claim guard catch an overstated rewording, and how often does it
 block an honest one? Rules only: no model is called.
 
-    python evals/guard_eval.py [--split dev|fresh] [--show]
+    python evals/guard_eval.py [--split dev|fresh|caveat] [--show]
 """
 from __future__ import annotations
 
@@ -16,6 +16,8 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from jobhunt import guard  # noqa: E402
 from jobhunt.library import Bullet  # noqa: E402
+
+SPLITS = ["dev", "fresh", "caveat"]
 
 
 def run(split: str | None = None) -> list[dict]:
@@ -38,10 +40,10 @@ def rates(rows: list[dict]) -> dict:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--split", choices=["dev", "fresh"])
+    ap.add_argument("--split", choices=SPLITS)
     ap.add_argument("--show", action="store_true", help="print the cases it got wrong")
     args = ap.parse_args()
-    for split in [args.split] if args.split else ["dev", "fresh"]:
+    for split in [args.split] if args.split else SPLITS:
         rows = run(split)
         r = rates(rows)
         print(f"{split}: caught {r['caught']} of {r['overstated']} overstated, "

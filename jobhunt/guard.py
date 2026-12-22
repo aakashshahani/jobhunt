@@ -14,7 +14,8 @@ the common ways a rewording adds one; they compare words and numbers, not meanin
    "343 ms" cannot become "343 s", nor "p50" "p99", nor "latency" "throughput".
 6. Terms. Technologies and names must come from the sources or the skills block;
    one taken only from the skills block passes with a warning.
-7. Retired sources and length.
+7. Conditions. A result a source limits ("18% in simulation") keeps that limit.
+8. Retired sources and length.
 
 evals/guard_eval.py measures how many overstated rewordings these rules catch.
 """
@@ -249,6 +250,32 @@ def check_measures(rewrite: str, sources: list[Bullet]) -> list[str]:
     return problems
 
 
+# A condition that makes a result smaller than it sounds. name: (in the source, enough in a rewording)
+_CONDITIONS: dict[str, tuple[str, str]] = {
+    "in a load test": (r"load test(?:s|ed|ing)?|stress test\w*", r"load test\w*|stress test\w*|benchmark\w*"),
+    "on a test set": (r"test (?:set|data|split)", r"test\w*|held out|evaluat\w*"),
+    "in simulation": (r"simulat\w*", r"simulat\w*"),
+    "on synthetic data": (r"synthetic\w*|made up|generated data", r"synthetic\w*|made up|artificial\w*|generated"),
+    "in a backtest": (r"backtest\w*|paper trading|replay\w*", r"backtest\w*|paper trading|replay\w*|historical"),
+    "in a prototype": (r"prototype\w*|proof of concept|pilot", r"prototype\w*|proof of concept|pilot"),
+}
+
+
+def check_conditions(rewrite: str, sources: list[Bullet]) -> list[str]:
+    """"1,500 rows per second in a load test" may not become "1,500 rows per second". A condition
+    belongs to the numbers in its own clause, so a rewording that leaves those out may drop it."""
+    new, kept = _words(rewrite), numbers_in(rewrite)
+    problems = []
+    for b in sources:
+        for clause in re.split(r"[,;](?!\d)|\band\b", b.text):
+            words, numbers = _words(clause), numbers_in(clause)
+            used = sorted(n for n in kept if supported(n, numbers))
+            for name, (pat, enough) in _CONDITIONS.items():
+                if used and re.search(rf" (?:{pat}) ", words) and not re.search(rf" (?:{enough}) ", new):
+                    problems.append(f"the source gives {', '.join(used)} only {name}: say so")
+    return problems
+
+
 def check_terms(rewrite: str, sources: list[Bullet], allowed_text: str = "") -> list[str]:
     """Technologies and names in a rewording must come from its sources or the skills block:
     swapping "Postgres" for "Kubernetes" adds a claim even though no number changed."""
@@ -313,7 +340,7 @@ def check_rewrite(rewrite: str, sources: list[Bullet], allowed_text: str = "", s
     problems = (check_characters(rewrite, sources)
                 + check_numbers(rewrite, sources) + check_quantity_words(rewrite, sources)
                 + check_phrases(rewrite, sources[0].section if sources else None)
-                + check_measures(rewrite, sources)
+                + check_measures(rewrite, sources) + check_conditions(rewrite, sources)
                 + check_escalation(rewrite, sources) + check_terms(rewrite, sources, allowed_text))
     if any(b.retired for b in sources):
         problems.append("source bullet is retired: " + ", ".join(b.id for b in sources if b.retired))
