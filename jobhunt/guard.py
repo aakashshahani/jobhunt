@@ -10,16 +10,20 @@ the common ways a rewording adds one; they compare words and numbers, not meanin
    need a source that uses them too.
 3. Phrases. Wording that failed a fact check is rejected (some rules only for one role).
 4. Claim words. "led", "production", "customers"... only if a source says them.
-5. Terms. Technologies and names must come from the sources or the skills block;
+5. Measures. A number keeps its unit, rate, statistic, metric and before/after order:
+   "343 ms" cannot become "343 s", nor "p50" "p99", nor "latency" "throughput".
+6. Terms. Technologies and names must come from the sources or the skills block;
    one taken only from the skills block passes with a warning.
-6. Retired sources and length.
+7. Retired sources and length.
+
+evals/guard_eval.py measures how many overstated rewordings these rules catch.
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
 
-from .library import Bullet, numbers_in, quantity_words_in
+from .library import Bullet, numbers_in, quantity_words_in, tex_to_text
 
 # (pattern, why, sections) — each one is a claim that was checked and found false or unsafe.
 # Patterns run on normalised text (lowercase, hyphens as spaces, number words as digits), so
@@ -114,6 +118,9 @@ ESCALATIONS = [
     r"spearhead\w*", r"oversaw", r"oversee\w*", r"single handedly", r"team of", r"company wide",
     r"enterprise", r"cross functional", r"end to end", r"exceed\w*", r"surpass\w*", r"outperform\w*",
     r"published", r"peer reviewed", r"state of the art", r"first",
+    r"architect(?:ed|ing)?", r"deploy\w*", r"live", r"distributed", r"fault tolerant", r"highly available",
+    r"high availability", r"scalable", r"at scale", r"real time", r"mission critical", r"banks?", r"hospitals?",
+    r"operated", r"fastest", r"largest",
 ]
 # names: "PyTorch", "AWS", "S3", and any capitalized word that is not the first word of the
 # bullet ("Google", "Vertex"); the first word is a verb like "Built"
@@ -135,6 +142,110 @@ def check_escalation(rewrite: str, sources: list[Bullet]) -> list[str]:
         m = word.search(new)
         if m and not word.search(src):
             problems.append(f"'{m.group(0)}' raises the claim and is not in the source bullet(s)")
+    return problems
+
+
+# ---- measures: what a number is a number OF ----
+
+_TIME = {"ps": "ps|picoseconds?", "ns": "ns|nanoseconds?", "us": "us|microseconds?", "ms": "ms|milliseconds?",
+         "s": "s|secs?|seconds?", "min": "mins?|minutes?", "hour": "h|hrs?|hours?", "day": "days?",
+         "week": "weeks?", "month": "months?", "year": "years?"}
+_UNITS = {**_TIME, "KB": "kb|kilobytes?", "MB": "mb|megabytes?", "GB": "gb|gigabytes?", "TB": "tb|terabytes?",
+          "%": "%|percent", "x": "x|times|fold", "points": "points?|pp"}
+_UNIT_AFTER = re.compile(r"[ \t-]{0,2}(?:" + "|".join(
+    f"(?P<u{i}>{pat})" for i, pat in enumerate(_UNITS.values())) + r")(?![a-z0-9])", re.I)
+_PAIR = re.compile(r"\bfrom\s+\D{0,3}$")
+
+
+def _measured(text: str) -> tuple[dict[str, set[str]], set[tuple[str, str]]]:
+    """({number: units it is stated with}, {(a, b) for each "from a to b"}).
+    In "from 343 to 2.3 ms" the first number shares the second one's unit."""
+    from .library import _NUM_UNIT, _plain, numbers_in
+    plain = _plain(text)
+    units: dict[str, set[str]] = {}
+    pairs = set()
+    prev: tuple[str, str, int, bool] | None = None  # number, unit, end, follows "from"
+    for m in _NUM_UNIT.finditer(plain):
+        n = next(iter(numbers_in(m.group(0))), None)
+        if n is None:
+            continue
+        u = _UNIT_AFTER.match(plain, m.end())
+        unit = next(k for i, k in enumerate(_UNITS) if u.group(f"u{i}")) if u else ""
+        if prev and prev[3] and re.fullmatch(r"\s*to\s*(?:about|around|~)?\s*", plain[prev[2]:m.start()], re.I):
+            pairs.add((prev[0], n))
+            if not prev[1] and unit:
+                units[prev[0]].discard("")
+                units[prev[0]].add(unit)
+        units.setdefault(n, set()).add(unit)
+        prev = (n, unit, u.end() if u else m.end(), bool(_PAIR.search(plain[:m.start()].lower())))
+    return units, pairs
+
+
+_ADVERBS = {"hourly": "hour", "daily": "day", "weekly": "week", "monthly": "month",
+            "yearly": "year", "annual": "year", "annually": "year"}
+
+
+def _rates(text: str) -> set[str]:
+    """The periods a text states a rate over: "a month", "monthly", "/s", "by day"."""
+    low = tex_to_text(text).lower()
+    found = {period for word, period in _ADVERBS.items() if re.search(rf"\b{word}\b", low)}
+    for period, pat in _TIME.items():
+        if re.search(rf"(?:\b(?:per|an?|each|every|by)\s+|/\s?)(?:{pat})(?![a-z])", low):
+            found.add(period)
+    return found
+
+
+# name: (what counts as stating it in a rewording, what counts in the source)
+_LATENCY = r"latency|latencies|response times?"
+_METRICS: dict[str, tuple[str, str]] = {name: (pat, src or pat) for name, pat, src in [
+    ("median", r"p50|median", None), ("mean", r"mean|average|averaged|avg", None),
+    ("maximum", r"max|maximum|peak|worst case", None), ("minimum", r"minimum|best case", None),
+    ("latency", _LATENCY, _LATENCY + r"|time|runtime|delay"),
+    ("throughput", r"throughput|qps|rps|tps", r"throughput|qps|rps|tps|per second|/s|/sec"),
+    ("accuracy", r"accuracy|accurate", None), ("precision", r"precision", None), ("recall", r"recall", None),
+    ("F1", r"(?:macro |micro |weighted )?f1", None), ("macro average", r"macro", None),
+    ("micro average", r"micro", None), ("PR-AUC", r"pr auc|auprc", None),
+    ("ROC-AUC", r"roc auc|auroc|roc", None), ("MCC", r"mcc", None), ("kappa", r"kappa", None),
+    ("nDCG", r"ndcg(?: \d+)?", None), ("uptime", r"uptime|availability", None),
+    ("coverage", r"coverage", None),
+]}
+
+
+def check_measures(rewrite: str, sources: list[Bullet]) -> list[str]:
+    """A supported number can still describe the wrong thing. These rules compare what each
+    number is attached to. They cannot tell two facts with the same unit apart."""
+    problems = []
+    src_units: dict[str, set[str]] = {}
+    src_pairs: set[tuple[str, str]] = set()
+    for b in sources:
+        units, pairs = _measured(b.tex)
+        for n, us in units.items():
+            src_units.setdefault(n, set()).update(us)
+        src_pairs |= pairs
+    new_units, new_pairs = _measured(rewrite)
+    for n, us in new_units.items():
+        known = set().union(*(s for m, s in src_units.items() if supported(n, {m})), set())
+        for u in sorted(us - known - {""}):
+            if known:  # an unsupported number is already reported by check_numbers
+                stated = " or ".join(sorted(k for k in known if k)) or "no unit"
+                problems.append(f"{n} is given in {u}, but the source gives it in {stated}")
+    for a, b in sorted(new_pairs):
+        if any(supported(a, {y}) and supported(b, {x}) for x, y in src_pairs) and (a, b) not in src_pairs:
+            problems.append(f"'from {a} to {b}' reverses the source")
+
+    src_text = " ".join(b.text for b in sources)
+    for period in sorted(_rates(rewrite) - _rates(src_text)):
+        problems.append(f"a rate per {period} is not in the source bullet(s)")
+    new_words, src_words = _words(rewrite), _words(src_text)
+    for noun in sorted(set(re.findall(r" per ([a-z]+)", new_words))):
+        if not any(re.fullmatch(pat, noun) for pat in _TIME.values()) and noun not in src_words:
+            problems.append(f"'per {noun}' is not in the source bullet(s)")
+    for p in sorted(set(re.findall(r" (p\d{2,3}(?:\.\d+)?)(?= )", new_words)) - {"p50"}):
+        if f" {p} " not in src_words:
+            problems.append(f"'{p}' is not in the source bullet(s)")
+    for name, (pat, src_pat) in _METRICS.items():
+        if re.search(rf" (?:{pat}) ", new_words) and not re.search(rf"(?: |(?<=\d))(?:{src_pat}) ", src_words):
+            problems.append(f"{name} is not what the source bullet(s) measure")
     return problems
 
 
@@ -202,6 +313,7 @@ def check_rewrite(rewrite: str, sources: list[Bullet], allowed_text: str = "", s
     problems = (check_characters(rewrite, sources)
                 + check_numbers(rewrite, sources) + check_quantity_words(rewrite, sources)
                 + check_phrases(rewrite, sources[0].section if sources else None)
+                + check_measures(rewrite, sources)
                 + check_escalation(rewrite, sources) + check_terms(rewrite, sources, allowed_text))
     if any(b.retired for b in sources):
         problems.append("source bullet is retired: " + ", ".join(b.id for b in sources if b.retired))

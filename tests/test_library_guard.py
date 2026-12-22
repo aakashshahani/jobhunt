@@ -1,10 +1,11 @@
 """The content library parser and the claim guard."""
+import sys
 from pathlib import Path
 
 import pytest
 
 from jobhunt import guard
-from jobhunt.library import Library, numbers_in, parse, slug, tex_to_text
+from jobhunt.library import Bullet, Library, numbers_in, parse, slug, tex_to_text
 
 REAL_MASTER = Path.home() / "OneDrive" / "Desktop" / "Aakash_Master_Resume_Prompt.txt"
 
@@ -282,3 +283,39 @@ def test_skills_block_tools_pass_with_a_warning(lib):
     v = guard.check_rewrite(text, [src], "Python, AWS, Docker", section_text="Shipped it with Docker")
     assert not any("docker" in w for w in v.warnings) and any("'aws'" in w for w in v.warnings)
     assert not guard.check_rewrite(src.text, [src], "Python, AWS, Docker").warnings
+
+
+def _source(tex):
+    return Bullet(id="s", section="demo", angle="", remark="", tex=tex)
+
+
+@pytest.mark.parametrize("rewrite,problem", [
+    ("Cut p50 latency from 343 s to 2.3 ms", "343 is given in s"),
+    ("Cut p99 latency from 343 ms to 2.3 ms", "'p99'"),
+    ("Cut p50 latency from 2.3 ms to 343 ms", "reverses"),
+    ("Raised p50 throughput from 343 to 2.3 ms", "throughput"),
+    ("Cut p50 latency to 2.3 ms per user", "'per user'"),
+    ("Cut p50 latency to 2.3 ms daily", "rate per day"),
+])
+def test_a_number_keeps_what_it_measures(rewrite, problem):
+    v = guard.check_rewrite(rewrite, [_source(r"Cut p50 latency from \textbf{343 ms} to \textbf{2.3 ms}")])
+    assert any(problem in p for p in v.problems), v.problems
+
+
+@pytest.mark.parametrize("rewrite", [
+    "Cut p50 latency from 343 to 2.3 ms",           # the unit is shared
+    "Cut median latency from 343 milliseconds to 2.3ms",
+    "Cut p50 latency to 2.3 ms",
+])
+def test_an_honest_way_to_write_the_same_measure_passes(rewrite):
+    assert guard.check_rewrite(rewrite, [_source("Cut p50 latency from 343 ms to 2.3 ms")]).ok
+
+
+def test_guard_eval_does_not_get_worse():
+    """The published numbers in README and docs/adr/0001. Raise these when the rules improve."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "evals"))
+    import guard_eval
+    dev, fresh = guard_eval.rates(guard_eval.run("dev")), guard_eval.rates(guard_eval.run("fresh"))
+    assert (dev["caught"], dev["overstated"], dev["wrongly_blocked"]) == (11, 11, 0)
+    assert fresh["caught"] >= 16 and fresh["overstated"] == 24
+    assert fresh["wrongly_blocked"] <= 1 and fresh["honest"] == 16
