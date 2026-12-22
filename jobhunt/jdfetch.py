@@ -23,8 +23,9 @@ def _strip_html(html: str) -> str:
     # stripping tags, or tag names leak into the text as words.
     text = htmllib.unescape(html or "")
     # block tags -> bullet so sentences/list items stay separable after stripping
-    text = re.sub(r"(?i)<(?:li|br|p|div|h[1-6]|tr)\b[^>]*>", " • ", text)
-    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"(?i)<(?:li|br|p|div|h[1-6]|tr)\b[^<>]*>", " • ", text)
+    # [^<>], not [^>]: 200,000 "<" in a row took 23 seconds
+    text = re.sub(r"<[^<>]+>", " ", text)
     text = htmllib.unescape(text)
     return re.sub(r"\s+", " ", text).strip()
 

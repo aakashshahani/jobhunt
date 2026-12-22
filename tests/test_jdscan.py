@@ -144,3 +144,14 @@ def test_hk_scan_edge_cases(text, drop):
 ])
 def test_clearance_negation(text, drop):
     assert scan_text(text, US_CHECKS, 4)["drop"] is drop
+
+
+def test_a_posting_full_of_angle_brackets_is_read_quickly():
+    import time
+
+    from jobhunt.jdfetch import _strip_html
+    t = time.perf_counter()
+    for text in ("<" * 200_000, "&lt;" * 200_000, "<p" * 100_000):
+        _strip_html(text)
+    assert time.perf_counter() - t < 5
+    assert _strip_html('<div class="x">Python<br>and <b>SQL</b></div>') == "• Python • and SQL"
