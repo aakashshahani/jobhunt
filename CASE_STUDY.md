@@ -32,12 +32,12 @@ The model scores fit, picks bullets and proposes rewordings. Code decides:
 | That session's triage | three title-level matches dropped on quoted evidence (language, 3+ years of agent work, 5-10+ years); six scored; two shortlisted (92 and 74) | README "A real run" |
 | Guard on a real build | first resume came back at 2 pages and was rejected; after two bullets were shortened it compiled to one page with every number traceable | same session |
 | API spend | $0: the pipeline needs no keys, and `refresh_jobs` never loads `.env`, so a paid source cannot switch on from Claude | design, checked in `mcp_server.py` |
-| Tests | 200 passing, including the MCP tools driven through an in-memory client session | `pytest`, CI on Python 3.11 to 3.13 |
+| Tests | 212 passing, including the MCP tools driven through an in-memory client session | `pytest`, CI on Python 3.11 to 3.13 |
 
 ## Not measured
 
 - Response or interview rate attributable to the tool. The tracker counts the funnel, but there is no comparison against applying without it.
-- How often the guard's rules miss an overstatement that only the meaning check would catch.
+- How well the second layer (the model answering the review question) catches what the rules miss.
 - Whether the red-flag scan drops jobs it should have kept, beyond spot checks of `jobhunt://filtered`.
 
 ## Limits

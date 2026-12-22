@@ -16,7 +16,7 @@ fit scores, notes, statuses, and a compiled one-page resume per job.
 
 ```
  job boards ──► pipeline (run.py) ──► SQLite queue ◄──► MCP server ◄──► Claude
-  8 sources      dedupe, filters,      jobs, scores,     11 tools,       reads jobs,
+  8 sources      dedupe, filters,      jobs, scores,     12 tools,       reads jobs,
                  red-flag scan         statuses, notes   4 resources,    scores fit,
                                                          2 prompts       builds resumes
                                                             │
@@ -90,6 +90,9 @@ written and fact-checked by hand), plus optional rewordings, and the rewordings 
 - **Wording:** phrases that failed a fact check are banned, for example "published" for a paper
   under review, or "replacing a 5-person team" for automation that removed manual work. A few
   rules apply only to the role they are about.
+- **Measures:** a number keeps its unit, rate, statistic, metric and before/after order.
+  "343 ms" cannot become "343 s", "p50" cannot become "p99", and "per month" cannot become
+  "per day".
 - **Claim words and terms:** "led", "production", "customers" and the like, and technologies or
   names, must come from the source bullets; a tool named only in the skills block passes with a
   warning. Characters outside plain ASCII must be in the source (a zero-width space cannot hide
@@ -115,13 +118,22 @@ review_question: (a strict fact-check question with the source and the rewording
 Rules cannot read meaning, so the guard works in two layers. The rules reject added numbers (with
 magnitudes: "15k", "fifteen thousand", "doubled") and quantity words ("millions"), rounding that claims more precision than the
 source ("0.80" from 0.788), technologies or names that are in neither the source nor the skills block
-("on Kubernetes", "Google"), and words that raise a claim the source does not make ("led",
-"production", "customers"). Then `check_bullet` returns a strict fact-check question the calling
+("on Kubernetes", "Google"), a changed unit, rate or metric, and a fixed list of words that raise
+a claim the source does not make ("led", "production", "customers", "deployed"). Then `check_bullet` returns a strict fact-check question the calling
 model must answer before using the rewording. That second layer is the model checking its own
 work, so it is weaker than the rules; a fully independent judge would need a second model call.
-The rules compare bare numbers, so a number moved to another unit ("per month" to "per day") or
-swapped between two facts in the same bullet still passes them; the review question is what
-catches that.
+
+How well the rules work, from `python evals/guard_eval.py` on 56 invented rewordings:
+
+| Cases | Overstated, caught | Honest, wrongly blocked |
+|---|---|---|
+| Used while writing the rules | 11 of 11 | 0 of 5 |
+| Scored once, after the rules were final | 16 of 24 | 1 of 16 |
+
+So expect the rules to miss some overstatements. The known misses are two facts swapped with each
+other, a dropped caveat ("in a load test"), a changed subject, and claims with no number or listed
+word ("from scratch"). The set is small and written by the rules' author, so the rates are a rough
+guide. [ADR 1](docs/adr/0001-guard-compares-measures.md) has the reasoning.
 
 ## Setup
 
