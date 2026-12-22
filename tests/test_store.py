@@ -73,3 +73,12 @@ def test_briefing_lists_shortlisted_jobs(jobhunt_root):
     s.db.close()
     out = report.generate(jobhunt_root)
     assert key.title in Path(out).read_text(encoding="utf-8")
+
+
+def test_get_finds_one_job_by_key(tmp_path):
+    s = Store(tmp_path / "jobs.db")
+    s.upsert([make_job(1), make_job(2)])
+    assert s.get(make_job(2).key()).key() == make_job(2).key()
+    assert s.get("no-such-key") is None
+    plan = s.db.execute("EXPLAIN QUERY PLAN SELECT * FROM jobs WHERE key='x'").fetchone()[-1]
+    assert "USING INDEX" in plan  # not a scan of the whole table

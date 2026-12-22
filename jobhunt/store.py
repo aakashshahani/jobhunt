@@ -120,6 +120,11 @@ class Store:
         jobs.sort(key=rank_key)
         return jobs[:limit] if limit else jobs
 
+    def get(self, key: str) -> Job | None:
+        """One job by its key (the primary key, so this is an index lookup)."""
+        row = self.db.execute(f"SELECT {', '.join(_ALL)} FROM jobs WHERE key=?", (key,)).fetchone()
+        return self._row_to_job(dict(zip(_ALL, row))) if row else None
+
     def set_status(self, key: str, status: str) -> int:
         """Returns the number of rows changed: 0 means no job has that key."""
         n = self.db.execute("UPDATE jobs SET status=? WHERE key=?", (status, key)).rowcount

@@ -1,6 +1,7 @@
 """The MCP server, driven the way Claude drives it: through an MCP client session."""
 import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import anyio
 import pytest
@@ -297,3 +298,9 @@ def test_an_expired_confirmation_is_refused(server, monkeypatch):
     real = mcp_server.time.monotonic
     monkeypatch.setattr(mcp_server.time, "monotonic", lambda: real() + mcp_server.CONFIRM_TTL_SECONDS + 1)
     assert call(server, "confirm_status", {"confirmation_id": cid}).is_error
+
+
+def test_the_readme_states_the_real_tool_count():
+    readme = (Path(__file__).resolve().parent.parent / "README.md").read_text(encoding="utf-8")
+    source = Path(mcp_server.__file__).read_text(encoding="utf-8")
+    assert f"{source.count('@server.tool(')} tools" in readme
