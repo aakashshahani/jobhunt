@@ -82,3 +82,24 @@ def test_get_finds_one_job_by_key(tmp_path):
     assert s.get("no-such-key") is None
     plan = s.db.execute("EXPLAIN QUERY PLAN SELECT * FROM jobs WHERE key='x'").fetchone()[-1]
     assert "USING INDEX" in plan  # not a scan of the whole table
+
+
+def test_an_employers_formula_stays_text_in_the_csv(tmp_path):
+    import csv
+
+    from jobhunt.models import Job
+    s = Store(tmp_path / "j.db")
+    s.upsert([Job(source="lever", company="x", company_name="+Plus", title='=HYPERLINK("http://evil.example","Apply")',
+                  location="NY", url="https://x.example/1", job_id="1")])
+    s.export_csv(tmp_path / "q.csv")
+    row = next(csv.DictReader((tmp_path / "q.csv").open(encoding="utf-8")))
+    assert row["title"].startswith("'=HYPERLINK") and row["company_name"] == "'+Plus"
+    assert row["url"] == "https://x.example/1"
+
+
+def test_a_broken_character_in_one_posting_does_not_stop_the_run(tmp_path):
+    s = Store(tmp_path / "j.db")
+    bad, good = make_job(1), make_job(2)
+    bad.title, bad.description = "Engineer \ud800", "text \ud800"
+    assert s.upsert([bad, good]) == 2 and s.upsert([bad, good]) == 0
+    s.export_csv(tmp_path / "q.csv")

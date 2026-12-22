@@ -23,6 +23,17 @@ def _utc_key(j: Job) -> float:
     return j.posted_at.timestamp() if j.posted_at else 0.0
 
 
+def _storable(s: str) -> str:
+    """Without half characters: SQLite can't hold one, and a single posting would stop the run."""
+    return s.encode("utf-8", "replace").decode()
+
+
+def _plain(cell):
+    """Employers write these cells. Excel runs one that starts like a formula, so it gets a
+    leading apostrophe, which makes it text."""
+    return "'" + cell if isinstance(cell, str) and cell.startswith(("=", "+", "-", "@", "\t", "\r")) else cell
+
+
 def rank_key(j: Job):
     """Queue order: best fit first (unscored after scored), then explicit
     new-grad titles, then confirmed H-1B sponsors, then newest."""
@@ -66,11 +77,11 @@ class Store:
                     (str(row["sponsors_h1b"]), str(row["entry_signal"]), str(row.get("prescore")),
                      str(row["fit_score"]), str(row["fit_score"]),
                      row["resume_variant"], row["resume_variant"],
-                     j.description or "", j.description or "", j.key()),
+                     _storable(j.description or ""), _storable(j.description or ""), j.key()),
                 )
             else:
                 row["first_seen"] = now
-                vals = [str(row.get(c, "")) for c in _ALL]
+                vals = [_storable(str(row.get(c, ""))) for c in _ALL]
                 self.db.execute(
                     f"INSERT INTO jobs ({', '.join(_ALL)}) "
                     f"VALUES ({', '.join('?' for _ in _ALL)})", vals,
@@ -185,7 +196,7 @@ class Store:
         with open(tmp, "w", newline="", encoding="utf-8") as f:
             w = csv.writer(f)
             w.writerow(_COLS)
-            w.writerows(rows)
+            w.writerows([_plain(c) for c in row] for row in rows)
         try:
             os.replace(tmp, path)
         except OSError:
